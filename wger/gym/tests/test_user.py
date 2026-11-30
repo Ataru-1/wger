@@ -457,6 +457,24 @@ class DeleteUserTargetRoleTestCase(WgerTestCase):
         User.objects.filter(pk=14).update(is_active=False)
         self.assertEqual(self.delete('manager1', 14), 302)
 
+    def test_manager_cannot_delete_exercise_admin(self):
+        User.objects.get(pk=14).groups.add(Group.objects.get(name='exercises_admin'))
+        self.assertEqual(self.delete('manager1', 14), 403)
+
+    def test_general_manager_cannot_delete_general_manager(self):
+        self.assertEqual(self.delete('general_manager1', 13), 403)
+
+    def test_general_manager_cannot_delete_superuser(self):
+        User.objects.filter(pk=19).update(is_superuser=True)
+        self.assertEqual(self.delete('general_manager1', 19), 403)
+
+    def test_general_manager_can_delete_manager(self):
+        self.assertEqual(self.delete('general_manager1', 11), 302)
+
+    def test_superuser_can_delete_general_manager(self):
+        User.objects.filter(pk=1).update(is_superuser=True)
+        self.assertEqual(self.delete('admin', 12), 302)
+
 
 class ActivationTargetRoleTestCase(WgerTestCase):
     """

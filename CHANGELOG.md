@@ -62,6 +62,10 @@ Progression requirements can now reference the top of the prescribed range via t
   profile.
 * A PowerSync upload with a missing or malformed `id` is refused permanently
   instead of failing with a server error that the client retries forever.
+* Deleting another user's account now follows the same rules as editing it:
+  gym managers can't delete accounts with permissions they don't hold
+  themselves (e.g. exercise editors), and general managers can't delete other
+  general managers or superusers.
 
 ## New settings
 *(for self-hoster)*
