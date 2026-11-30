@@ -226,6 +226,16 @@ class DemoUserTestCase(WgerTestCase):
         self.assertFalse(User.objects.filter(pk=temp_user.pk).exists())
         self.assertEqual(self.count_temp_users(), before)
 
+    def test_temporary_user_deleted_on_wger_logout(self):
+        """The wger logout view redirects a temporary user and deletes the account"""
+        temp_user = create_temporary_user(HttpRequest())
+        self.client.force_login(temp_user)
+
+        response = self.client.get(reverse('core:user:logout'))
+
+        self.assertRedirects(response, reverse('core:user:login'), fetch_redirect_response=False)
+        self.assertFalse(User.objects.filter(pk=temp_user.pk).exists())
+
     def test_regular_user_kept_on_logout(self):
         """
         Logging out a regular (non-temporary) user must not delete the account.

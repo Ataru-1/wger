@@ -28,6 +28,7 @@ import logging
 from typing import Any
 
 # Django
+from django.core.exceptions import ValidationError
 from django.db.models import Model
 
 # Third Party
@@ -243,11 +244,14 @@ class PowerSyncHandler:
         }
 
     def _get_or_none(self, payload: dict[str, Any], user_id: int):
-        ident = payload['id']
         try:
+            ident = payload['id']
             return self.model.objects.get(**{self.lookup_field: ident, self.user_filter: user_id})
         except self.model.DoesNotExist:
             return None
+        except (KeyError, TypeError, ValueError, ValidationError) as e:
+            # Raised as ValidationError so the dispatcher refuses it permanently
+            raise ValidationError(f'Missing or invalid id: {payload.get("id")!r}') from e
 
     def _ack_missing(self, verb: str, ident) -> None:
         """

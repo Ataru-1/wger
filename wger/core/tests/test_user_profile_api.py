@@ -12,11 +12,18 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 
+# Standard Library
+import datetime
+from unittest import mock
+
 # Django
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase
 from django.urls import reverse
 
 # wger
+from wger.core.models.profile import birthdate_validator
 from wger.core.tests.base_testcase import WgerTestCase
 
 
@@ -44,6 +51,17 @@ class UserProfileApiTestCase(WgerTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['calories'], 2500)
         self.assertEqual(User.objects.get(username='test').userprofile.calories, 2500)
+
+    def test_patch_accepts_29_february_birthdate(self):
+        response = self.client.patch(
+            self.url, data={'birthdate': '2000-02-29'}, content_type='application/json'
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            User.objects.get(username='test').userprofile.birthdate,
+            datetime.date(2000, 2, 29),
+        )
 
     def test_post_still_updates_the_profile(self):
         """POST is kept as a deprecated alias for clients written against the old API"""
@@ -80,3 +98,33 @@ class UserProfileApiTestCase(WgerTestCase):
         self.client.logout()
 
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
+class BirthdateValidatorTestCase(SimpleTestCase):
+    """
+    Test that birthdate_validator accepts ages from the 10th to the 100th birthday
+    """
+
+    def validate(self, birthdate, today):
+        with mock.patch('wger.core.models.profile.datetime') as mock_datetime:
+            mock_datetime.date.today.return_value = today
+            birthdate_validator(birthdate)
+
+    def test_boundary_days(self):
+        birthdate = datetime.date(2000, 6, 15)
+        self.validate(birthdate, datetime.date(2010, 6, 15))
+        self.validate(birthdate, datetime.date(2100, 6, 15))
+        with self.assertRaises(ValidationError):
+            self.validate(birthdate, datetime.date(2010, 6, 14))
+        with self.assertRaises(ValidationError):
+            self.validate(birthdate, datetime.date(2100, 6, 16))
+
+    def test_29_february_boundary_days(self):
+        """In non-leap target years the birthday counts as reached on 1 March"""
+        birthdate = datetime.date(2000, 2, 29)
+        self.validate(birthdate, datetime.date(2010, 3, 1))
+        self.validate(birthdate, datetime.date(2100, 2, 28))
+        with self.assertRaises(ValidationError):
+            self.validate(birthdate, datetime.date(2010, 2, 28))
+        with self.assertRaises(ValidationError):
+            self.validate(birthdate, datetime.date(2100, 3, 1))

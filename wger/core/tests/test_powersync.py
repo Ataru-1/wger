@@ -74,6 +74,22 @@ class UserProfilePowerSyncTestCase(
         self.assertEqual(response.json().get('error'), 'Method not allowed')
         self.assertEqual(UserProfile.objects.count(), before)
 
+    def test_update_malformed_id_is_permanent(self):
+        """A non-numeric id is refused permanently with 200 and an error"""
+        self.authenticate()
+        response = self.push('PATCH', {'id': 'abc', 'weight_unit': 'lb'})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json().get('error'), 'Validation failed')
+
+    def test_update_missing_id_is_permanent(self):
+        """A payload without id is refused permanently with 200 and an error"""
+        self.authenticate()
+        response = self.push('PATCH', {'weight_unit': 'lb'})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json().get('error'), 'Validation failed')
+
     def test_transient_db_error_is_retryable(self):
         """A transient DB error returns 5xx so powersync retries, never 200."""
         self.authenticate()

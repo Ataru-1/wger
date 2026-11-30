@@ -87,7 +87,6 @@ from wger.core.forms import (
     UserPreferencesForm,
 )
 from wger.gym.helpers import (
-    holds_gym_permission,
     holds_permissions_beyond,
     is_same_gym,
     may_change_activation,
@@ -154,13 +153,11 @@ def delete(request, user_pk=None):
     if user_pk:
         user = get_object_or_404(User, pk=user_pk)
 
-        # Forbidden if the user has not enough rights, doesn't belong to the
-        # gym or is an admin as well. General admins can delete all users.
-        if not request.user.has_perm('gym.manage_gyms') and (
-            not request.user.has_perm('gym.manage_gym')
-            or not is_same_gym(request.user, user)
-            or holds_gym_permission(user, 'manage_gym', 'gym_trainer', 'manage_gyms')
-        ):
+        # Same rules as editing the account. Gym managers only within their gym.
+        may_manage = request.user.has_perm('gym.manage_gyms') or (
+            request.user.has_perm('gym.manage_gym') and is_same_gym(request.user, user)
+        )
+        if not may_manage or not outranks(request.user, user):
             return HttpResponseForbidden()
     else:
         user = request.user
@@ -267,12 +264,9 @@ def trainer_login(request, user_pk):
 
 def logout(request):
     """
-    Logout the user. For temporary users, delete them.
+    Logout the user. Temporary users are deleted by the user_logged_out signal.
     """
-    user = request.user
     django_logout(request)
-    if user.is_authenticated and user.userprofile.is_temporary:
-        user.delete()
     return HttpResponseRedirect(reverse('core:user:login'))
 
 
