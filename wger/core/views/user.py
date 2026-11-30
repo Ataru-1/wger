@@ -267,12 +267,9 @@ def trainer_login(request, user_pk):
 
 def logout(request):
     """
-    Logout the user. For temporary users, delete them.
+    Logout the user. Temporary users are deleted by the user_logged_out signal.
     """
-    user = request.user
     django_logout(request)
-    if user.is_authenticated and user.userprofile.is_temporary:
-        user.delete()
     return HttpResponseRedirect(reverse('core:user:login'))
 
 

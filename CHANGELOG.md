@@ -57,6 +57,11 @@ Progression requirements can now reference the top of the prescribed range via t
 * `wger load-online-fixtures` downloads the ingredient fixture from
   `https://wger.de/media/ingredients/` instead of GitHub. A failed download now
   stops with an error instead of trying to load the error page.
+* Logging out a guest (demo) user no longer fails with a server error.
+* A birthdate on 29 February no longer causes a server error when saving the
+  profile.
+* A PowerSync upload with a missing or malformed `id` is refused permanently
+  instead of failing with a server error that the client retries forever.
 
 ## New settings
 *(for self-hoster)*
