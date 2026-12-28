@@ -2,7 +2,7 @@
     <!-- All optional: the app works watch to watch without any of this. See README.
          With a server, use the SAME address in both apps. pairCode is only for watches that cannot
          pair by radio. Do not publish a file with a real code. -->
-    <property id="serverUrl" type="string"></property>
+    <property id="serverUrl" type="string">https://heart-link-0o6i.onrender.com</property>
     <property id="pairCode" type="string"></property>
     <!-- Your own name (at most 12 characters). Easier to enter on the watch. -->
     <property id="myName" type="string"></property>
