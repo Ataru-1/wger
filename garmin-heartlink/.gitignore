@@ -1,0 +1,13 @@
+# Garmin developer keys: never commit these
+*.der
+*.pem
+developer_key*
+# Build output
+watch/bin/
+watch/gen/
+watch/mir/
+*.prg
+*.iq
+*.prg.debug.xml
+*.SET
+__pycache__/

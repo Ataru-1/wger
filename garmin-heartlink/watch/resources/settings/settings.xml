@@ -1,0 +1,11 @@
+<settings>
+    <setting propertyKey="@Properties.serverUrl" title="@Strings.SetServer" prompt="@Strings.SetServerHint">
+        <settingConfig type="alphaNumeric"/>
+    </setting>
+    <setting propertyKey="@Properties.pairCode" title="@Strings.SetCode" prompt="@Strings.SetCodeHint">
+        <settingConfig type="alphaNumeric"/>
+    </setting>
+    <setting propertyKey="@Properties.myName" title="@Strings.SetName" prompt="@Strings.SetNameHint">
+        <settingConfig type="alphaNumeric"/>
+    </setting>
+</settings>

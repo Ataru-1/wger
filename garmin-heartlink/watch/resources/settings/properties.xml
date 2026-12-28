@@ -1,0 +1,8 @@
+<properties>
+    <!-- Fill these in before building if you copy the app to the watch by USB. See README.
+         Use the SAME server and code for both watches. Do not publish a file with a real code. -->
+    <property id="serverUrl" type="string"></property>
+    <property id="pairCode" type="string"></property>
+    <!-- Your own name, shown on your friend's watch (at most 12 characters) -->
+    <property id="myName" type="string"></property>
+</properties>

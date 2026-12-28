@@ -1,0 +1,47 @@
+<strings>
+    <string id="AppName">Heart Link</string>
+
+    <string id="SetServer">Server address</string>
+    <string id="SetServerHint">Starts with https://</string>
+    <string id="SetCode">Pair code</string>
+    <string id="SetCodeHint">Same on both watches, 16+ characters</string>
+    <string id="SetName">Your name</string>
+    <string id="SetNameHint">Shown to your friend</string>
+
+    <string id="MyPulse">My pulse</string>
+    <string id="PulseOf">Pulse:</string>
+    <string id="Me">Me</string>
+    <string id="Friend">Friend</string>
+    <string id="Km">km</string>
+    <string id="Miles">mi</string>
+
+    <string id="TapToSend">Tap to send</string>
+    <string id="Setup">Set up pairing</string>
+    <string id="NoPhone">No phone</string>
+    <string id="NoServer">No connection</string>
+    <string id="Connecting">Connecting...</string>
+    <string id="BadCode">Check pair code</string>
+    <string id="RoomFull">Code in use</string>
+    <string id="NoFriend">Friend not here</string>
+    <string id="FriendLost">Friend lost</string>
+    <string id="FriendNoPulse">No friend pulse</string>
+
+    <string id="Sending">Sending...</string>
+    <string id="Sent">Sent</string>
+    <string id="Felt">Friend felt it!</string>
+    <string id="NotSent">Not delivered</string>
+    <string id="NoOwnPulse">No pulse yet</string>
+    <string id="StopFirst">Stop run first</string>
+    <string id="RunFailed">Cannot record</string>
+
+    <string id="FeelTitle">Feel</string>
+    <string id="FeelMine">My pulse</string>
+    <string id="FeelFriend">Friend's pulse</string>
+    <string id="FeelOff">Off</string>
+    <string id="Selected">Selected</string>
+
+    <string id="RunTitle">Run paused</string>
+    <string id="RunResume">Resume</string>
+    <string id="RunSave">Save</string>
+    <string id="RunDiscard">Discard</string>
+</strings>
