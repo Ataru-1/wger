@@ -11,3 +11,5 @@ watch/mir/
 *.prg.debug.xml
 *.SET
 __pycache__/
+node_modules/
+package-lock.json

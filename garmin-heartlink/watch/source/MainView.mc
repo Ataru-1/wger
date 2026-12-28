@@ -3,33 +3,29 @@ import Toybox.Lang;
 import Toybox.System;
 import Toybox.WatchUi;
 
-//! Positions as a share of the screen size. tools/preview.py reads these numbers too.
-module Layout {
-    const HEART_SIZE = 0.56;
-    const HEART_Y = 0.46;
-    const HEART_BPM_Y = 0.49;
-    const TITLE_Y = 0.12;
-    const FRIEND_Y = 0.79;
-    const STATUS_Y = 0.89;
+//! Shared by all screens
+module Screen {
+    //! All sizes are given for the 390 pixel watch
+    function px(dc as Dc, size as Number) as Number {
+        return (size * dc.getWidth() + 195) / 390;
+    }
 
-    const RUN_HEART_SIZE = 0.20;
-    const RUN_HEART_Y = 0.36;
-    const RUN_NAME_Y = 0.50;
-    const RUN_BPM_Y = 0.63;
-    const RUN_LEFT_X = 0.28;
-    const RUN_RIGHT_X = 0.72;
-    const RUN_TIME_Y = 0.15;
-    const RUN_DISTANCE_Y = 0.79;
+    function clear(dc as Dc) as Void {
+        dc.setColor(Palette.BLACK, Palette.BLACK);
+        dc.clear();
+    }
+
+    function title(dc as Dc, text as String) as Void {
+        Pixel.write(dc, dc.getWidth() / 2, px(dc, 56), px(dc, 240), px(dc, 3), text, Palette.BRIGHT);
+    }
 }
 
 class MainView extends WatchUi.View {
-    private const GRAY = 0xAAAAAA;
-    private const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+    private const HEART_Y = 184;
+    private const HEART_CELL = 10;
 
     private var _model as HeartModel;
-    private var _texts as Dictionary<ResourceId, String> = {} as Dictionary<ResourceId, String>;
-    private var _width as Number = 0;
-    private var _height as Number = 0;
+    private var _width as Number = 390;
 
     function initialize(model as HeartModel) {
         View.initialize();
@@ -38,7 +34,6 @@ class MainView extends WatchUi.View {
 
     function onLayout(dc as Dc) as Void {
         _width = dc.getWidth();
-        _height = dc.getHeight();
     }
 
     function onShow() as Void {
@@ -50,99 +45,141 @@ class MainView extends WatchUi.View {
 
     //! True if a touch at this point is on the big heart
     function isOnHeart(x as Number, y as Number) as Boolean {
-        var reach = _width * (Layout.HEART_SIZE / 2 + 0.04);
-        var dx = (x - _width / 2).toFloat();
-        var dy = (y - _height * Layout.HEART_Y).toFloat();
+        var reach = _width * 125 / 390;
+        var dx = x - _width / 2;
+        var dy = y - _width * HEART_Y / 390;
         return dx.abs() < reach && dy.abs() < reach;
     }
 
     function onUpdate(dc as Dc) as Void {
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
-        dc.clear();
+        Screen.clear(dc);
         if (_model.run.isActive()) {
             drawRun(dc);
         } else {
             drawHeart(dc);
         }
-        text(dc, 0.5, Layout.STATUS_Y, 0.52, [Graphics.FONT_XTINY], str(_model.getStatusText()), GRAY);
+        var status = Texts.get(_model.getStatusText());
+        Pixel.write(dc, _width / 2, Screen.px(dc, 341), Screen.px(dc, 256), Screen.px(dc, 3), status, Palette.MID);
     }
 
     private function drawHeart(dc as Dc) as Void {
+        var cx = _width / 2;
+        var cy = Screen.px(dc, HEART_Y);
         var showFriend = _model.getFeel() == Feel.FRIEND;
-        var bpm = showFriend ? _model.getFriendRate() : _model.sensor.getRate();
-        var colors = showFriend ? HeartArt.FRIEND : HeartArt.MINE;
-        var beat = showFriend ? _model.friendBeat : _model.myBeat;
+        var myRate = _model.sensor.getRate();
+        var friendRate = _model.getFriendRate();
+        var bpm = showFriend ? friendRate : myRate;
+        var colors = showFriend ? Palette.FRIEND : Palette.MINE;
+        var frame = showFriend ? _model.friendBeat.frame : _model.myBeat.frame;
 
-        var title = str(Rez.Strings.MyPulse);
-        if (showFriend) {
-            title = str(Rez.Strings.PulseOf) + " " + friendName();
+        drawRoute(dc, cx, Screen.px(dc, 24));
+        var title = showFriend ? Texts.nameOr(_model.link.friendName) : Texts.get(Rez.Strings.Me);
+        Pixel.write(dc, cx, Screen.px(dc, 51), Screen.px(dc, 210), Screen.px(dc, 3), title, Palette.BRIGHT);
+
+        if (bpm == null) {
+            colors = Palette.NOBODY;
+            frame = 0;
         }
-        text(dc, 0.5, Layout.TITLE_Y, 0.60, SMALL_FONTS, title, colors[1]);
-        heart(dc, 0.5, Layout.HEART_Y, Layout.HEART_SIZE, bpm, colors, beat.frame);
-        text(dc, 0.5, Layout.HEART_BPM_Y, 0.36, NUMBER_FONTS, rate(bpm), Graphics.COLOR_WHITE);
+        var cell = Screen.px(dc, HEART_CELL);
+        // First thump: bigger all over. Second: only wider.
+        HeartArt.draw(dc, cx, cy, cell + (frame > 0 ? 1 : 0), cell + (frame > 1 ? 1 : 0), colors, showFriend);
+        if (frame == 2) {
+            drawSparks(dc, cx, cy, cell, colors[1]);
+        }
+        drawEffect(dc, cx, cy, cell);
+        Pixel.writeShadowed(dc, cx, cy - cell / 2, cell * 15, Screen.px(dc, 9), Texts.rate(bpm), 0xFFFFFF, Palette.BLACK);
 
         // The other person in one line
+        var y = Screen.px(dc, 310);
         if (showFriend) {
-            var mine = str(Rez.Strings.Me) + " " + rate(_model.sensor.getRate());
-            text(dc, 0.5, Layout.FRIEND_Y, 0.70, SMALL_FONTS, mine, HeartArt.MINE[1]);
+            drawOther(dc, cx, y, Texts.get(Rez.Strings.Me), myRate, Pixel.ICON_HEART, Palette.MINE);
+        } else if (_model.link.getStatus() != LinkStatus.NO_FRIENDS) {
+            drawOther(dc, cx, y, Texts.nameOr(_model.link.friendName), friendRate, Pixel.ICON_FRIEND, Palette.FRIEND);
+        }
+    }
+
+    //! Small heart (outlined = friend), name, rate. Only the name gives way when space is short.
+    private function drawOther(dc as Dc, cx as Number, cy as Number, name as String, bpm as Number?, icon as Array<String>, colors as Array<Number>) as Void {
+        var cell = Screen.px(dc, 3);
+        var rate = Texts.rate(bpm);
+        var iconWidth = 10 * cell;
+        var rateWidth = Pixel.widthOf(rate, cell + 1);
+        var room = Screen.px(dc, 290) - iconWidth - rateWidth - 3 * cell;
+        name = Pixel.shorten(name, 9);
+        var nameWidth = Pixel.canWrite(name) ? Pixel.widthOf(name, cell) : dc.getTextWidthInPixels(name, Graphics.FONT_XTINY);
+        if (nameWidth > room) {
+            nameWidth = room;
+        }
+        var left = cx - (iconWidth + nameWidth + 3 * cell + rateWidth) / 2;
+        Pixel.icon(dc, left + 4 * cell, cy, cell, icon, bpm == null ? Palette.MID : colors[1]);
+        Pixel.write(dc, left + iconWidth + nameWidth / 2, cy, nameWidth, cell, name, Palette.BRIGHT);
+        Pixel.writeAt(dc, left + iconWidth + nameWidth + 3 * cell, cy - 7 * (cell + 1) / 2, cell + 1, rate, Palette.LIGHT);
+    }
+
+    //! How the friend's data gets here: radio waves, a phone, or a cross
+    private function drawRoute(dc as Dc, cx as Number, cy as Number) as Void {
+        var route = _model.link.route;
+        var cell = Screen.px(dc, 3);
+        if (route == Route.DIRECT) {
+            Pixel.icon(dc, cx, cy, cell, Pixel.ICON_DIRECT, Palette.BRIGHT);
+        } else if (route == Route.PHONE) {
+            Pixel.icon(dc, cx, cy, cell, Pixel.ICON_PHONE, Palette.BRIGHT);
         } else {
-            var friend = friendName() + " " + rate(_model.getFriendRate());
-            text(dc, 0.5, Layout.FRIEND_Y, 0.70, SMALL_FONTS, friend, HeartArt.FRIEND[1]);
+            Pixel.icon(dc, cx, cy, cell, Pixel.ICON_ALONE, Palette.DARK);
+        }
+    }
+
+    // Around the heart, in heart pixels from its center
+    private const SPARKS = [[-14, -3], [13, -3], [-13, -9], [12, -9], [-10, 7], [9, 7]] as Array<Array<Number>>;
+
+    private function drawSparks(dc as Dc, cx as Number, cy as Number, cell as Number, color as Number) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        for (var i = 0; i < SPARKS.size(); i++) {
+            dc.fillRectangle(cx + SPARKS[i][0] * cell, cy + SPARKS[i][1] * cell, cell, cell);
+        }
+    }
+
+    // Six directions, times 10. Not up or down, where the texts are.
+    private const RAYS = [[10, 0], [7, 6], [-7, 6], [-10, 0], [-8, -6], [8, -6]] as Array<Array<Number>>;
+
+    //! Sending: my red pixels fly out. Receiving: the friend's blue ones come in, twice as large.
+    private function drawEffect(dc as Dc, cx as Number, cy as Number, cell as Number) as Void {
+        var effect = _model.getEffect();
+        if (effect == Effect.NONE) {
+            return;
+        }
+        var step = _model.getEffectStep();
+        var sending = effect == Effect.SENDING;
+        var distance = (sending ? 9 + step * 2 : 19 - step * 2) * cell;
+        var size = sending ? cell : 2 * cell;
+        dc.setColor(sending ? Palette.MINE[1] : Palette.FRIEND[1], Graphics.COLOR_TRANSPARENT);
+        for (var i = 0; i < RAYS.size(); i++) {
+            dc.fillRectangle(cx + RAYS[i][0] * distance / 10 - size / 2, cy + RAYS[i][1] * distance / 10 - size / 2, size, size);
         }
     }
 
     private function drawRun(dc as Dc) as Void {
-        text(dc, 0.5, Layout.RUN_TIME_Y, 0.55, TIME_FONTS, duration(_model.run.getTimerMs()), Graphics.COLOR_WHITE);
-        person(dc, Layout.RUN_LEFT_X, str(Rez.Strings.Me), _model.sensor.getRate(), HeartArt.MINE, _model.myBeat.frame);
-        person(dc, Layout.RUN_RIGHT_X, friendName(), _model.getFriendRate(), HeartArt.FRIEND, _model.friendBeat.frame);
-        text(dc, 0.5, Layout.RUN_DISTANCE_Y, 0.70, SMALL_FONTS, distance(_model.run.getDistance()), Graphics.COLOR_WHITE);
-    }
-
-    private function person(dc as Dc, x as Float, name as String, bpm as Number?, colors as Array<Number>, frame as Number) as Void {
-        heart(dc, x, Layout.RUN_HEART_Y, Layout.RUN_HEART_SIZE, bpm, colors, frame / 2);
-        text(dc, x, Layout.RUN_NAME_Y, 0.42, [Graphics.FONT_XTINY], name, colors[1]);
-        text(dc, x, Layout.RUN_BPM_Y, 0.38, NUMBER_FONTS, rate(bpm), Graphics.COLOR_WHITE);
-    }
-
-    //! A gray, still heart means that there is no current pulse to show
-    private function heart(dc as Dc, x as Float, y as Float, size as Float, bpm as Number?, colors as Array<Number>, frame as Number) as Void {
-        var cell = (_width * size / HeartArt.COLS + 0.5).toNumber() + frame;
-        HeartArt.draw(dc, (_width * x).toNumber(), (_height * y).toNumber(), cell, bpm == null ? HeartArt.GRAY : colors);
-    }
-
-    // Largest first: text() takes the first one that fits
-    private const NUMBER_FONTS = [Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_NUMBER_MILD, Graphics.FONT_LARGE, Graphics.FONT_SMALL] as Array<FontDefinition>;
-    private const TIME_FONTS = [Graphics.FONT_NUMBER_MILD, Graphics.FONT_LARGE, Graphics.FONT_SMALL] as Array<FontDefinition>;
-    private const SMALL_FONTS = [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<FontDefinition>;
-
-    //! Centered text in the largest given font that is not wider than the share maxWidth
-    private function text(dc as Dc, x as Float, y as Float, maxWidth as Float, fonts as Array<FontDefinition>, value as String, color as Number) as Void {
-        var font = fonts[fonts.size() - 1];
-        for (var i = 0; i < fonts.size(); i++) {
-            if (dc.getTextWidthInPixels(value, fonts[i]) <= _width * maxWidth) {
-                font = fonts[i];
-                break;
-            }
+        var cx = _width / 2;
+        drawRoute(dc, cx, Screen.px(dc, 24));
+        Pixel.write(dc, cx, Screen.px(dc, 64), Screen.px(dc, 240), Screen.px(dc, 5), duration(_model.run.getTimerMs()), Palette.LIGHT);
+        drawRunner(dc, Screen.px(dc, 108), Texts.get(Rez.Strings.Me), _model.sensor.getRate(), Palette.MINE, false, _model.myBeat.frame);
+        drawRunner(dc, Screen.px(dc, 282), Texts.nameOr(_model.link.friendName), _model.getFriendRate(), Palette.FRIEND, true, _model.friendBeat.frame);
+        dc.setColor(Palette.DARK, Graphics.COLOR_TRANSPARENT);
+        var cell = Screen.px(dc, 3);
+        for (var y = Screen.px(dc, 108); y < Screen.px(dc, 268); y += 4 * cell) {
+            dc.fillRectangle(cx - cell / 2, y, cell, 2 * cell);
         }
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(_width * x, _height * y, font, value, CENTER);
+        Pixel.write(dc, cx, Screen.px(dc, 300), Screen.px(dc, 280), Screen.px(dc, 4), distance(_model.run.getDistance()), Palette.LIGHT);
     }
 
-    private function str(id as ResourceId) as String {
-        var value = _texts[id];
-        if (value == null) {
-            value = WatchUi.loadResource(id) as String;
-            _texts[id] = value;
+    private function drawRunner(dc as Dc, cx as Number, name as String, bpm as Number?, colors as Array<Number>, isFriend as Boolean, frame as Number) as Void {
+        var cell = Screen.px(dc, 3);
+        HeartArt.draw(dc, cx, Screen.px(dc, 134), cell, cell, bpm == null ? Palette.NOBODY : colors, isFriend);
+        if (bpm != null && frame == 2) {
+            drawSparks(dc, cx, Screen.px(dc, 134), cell, colors[1]);
         }
-        return value;
-    }
-
-    private function friendName() as String {
-        return _model.link.friendName.length() > 0 ? _model.link.friendName : str(Rez.Strings.Friend);
-    }
-
-    private function rate(bpm as Number?) as String {
-        return bpm == null ? "--" : bpm.toString();
+        Pixel.write(dc, cx, Screen.px(dc, 186), Screen.px(dc, 150), cell, Pixel.shorten(name, 8), Palette.BRIGHT);
+        Pixel.write(dc, cx, Screen.px(dc, 238), Screen.px(dc, 150), Screen.px(dc, 8), Texts.rate(bpm), 0xFFFFFF);
     }
 
     private function duration(ms as Number) as String {
@@ -157,7 +194,7 @@ class MainView extends WatchUi.View {
 
     private function distance(meters as Float?) as String {
         var miles = System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
-        var unit = str(miles ? Rez.Strings.Miles : Rez.Strings.Km);
+        var unit = Texts.get(miles ? Rez.Strings.Miles : Rez.Strings.Km);
         if (meters == null) {
             return "-- " + unit;
         }

@@ -15,6 +15,15 @@ class MainDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(event as ClickEvent) as Boolean {
         var point = event.getCoordinates();
+        var status = _model.link.getStatus();
+        if (status == LinkStatus.NO_FRIENDS) {
+            Menus.openAdd(_model, false);
+            return true;
+        }
+        if (status == LinkStatus.PICK_FRIEND) {
+            Menus.openFriends(_model, false);
+            return true;
+        }
         // While running, any tap counts: small targets are hard to hit
         if (_model.run.isActive() || _view.isOnHeart(point[0], point[1])) {
             _model.sendPulse();
@@ -28,7 +37,7 @@ class MainDelegate extends WatchUi.BehaviorDelegate {
         }
         if (_model.run.isActive()) {
             _model.run.pause();
-            pushRunMenu();
+            Menus.openRunPause(_model, false);
         } else {
             _model.startRun();
         }
@@ -44,77 +53,19 @@ class MainDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onHold(event as ClickEvent) as Boolean {
-        return pushFeelMenu();
+        Menus.openMain(_model);
+        return true;
     }
 
     //! Left swipe on the Venu 4
     function onActionMenu() as Boolean {
-        return pushFeelMenu();
+        Menus.openMain(_model);
+        return true;
     }
 
     //! Not sent by the Venu 4, but costs nothing on a watch that does
     function onMenu() as Boolean {
-        return pushFeelMenu();
-    }
-
-    private function pushFeelMenu() as Boolean {
-        var menu = new WatchUi.Menu2({ :title => Rez.Strings.FeelTitle });
-        var labels = [Rez.Strings.FeelMine, Rez.Strings.FeelFriend, Rez.Strings.FeelOff] as Array<ResourceId>;
-        var values = [Feel.MINE, Feel.FRIEND, Feel.OFF] as Array<Number>;
-        for (var i = 0; i < values.size(); i++) {
-            var mark = values[i] == _model.getFeelChoice() ? Rez.Strings.Selected : null;
-            menu.addItem(new WatchUi.MenuItem(labels[i], mark, values[i], null));
-        }
-        WatchUi.pushView(menu, new FeelMenuDelegate(_model), WatchUi.SLIDE_LEFT);
+        Menus.openMain(_model);
         return true;
-    }
-
-    private function pushRunMenu() as Void {
-        var menu = new WatchUi.Menu2({ :title => Rez.Strings.RunTitle });
-        menu.addItem(new WatchUi.MenuItem(Rez.Strings.RunResume, null, :resume, null));
-        menu.addItem(new WatchUi.MenuItem(Rez.Strings.RunSave, null, :save, null));
-        menu.addItem(new WatchUi.MenuItem(Rez.Strings.RunDiscard, null, :discard, null));
-        WatchUi.pushView(menu, new RunMenuDelegate(_model), WatchUi.SLIDE_UP);
-    }
-}
-
-class FeelMenuDelegate extends WatchUi.Menu2InputDelegate {
-    private var _model as HeartModel;
-
-    function initialize(model as HeartModel) {
-        Menu2InputDelegate.initialize();
-        _model = model;
-    }
-
-    function onSelect(item as MenuItem) as Void {
-        _model.setFeel(item.getId() as Number);
-        WatchUi.popView(WatchUi.SLIDE_RIGHT);
-    }
-}
-
-class RunMenuDelegate extends WatchUi.Menu2InputDelegate {
-    private var _model as HeartModel;
-
-    function initialize(model as HeartModel) {
-        Menu2InputDelegate.initialize();
-        _model = model;
-    }
-
-    function onSelect(item as MenuItem) as Void {
-        var choice = item.getId();
-        if (choice == :save) {
-            _model.run.finish(true);
-        } else if (choice == :discard) {
-            _model.run.finish(false);
-        } else {
-            _model.run.resume();
-        }
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
-    }
-
-    //! Going back without choosing keeps the run going, so nothing is lost by accident
-    function onBack() as Void {
-        _model.run.resume();
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
     }
 }

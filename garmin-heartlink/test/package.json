@@ -1,0 +1,7 @@
+{
+  "name": "heartlink-watch-test",
+  "private": true,
+  "description": "Runs the watch source on simulated watches",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "@markw65/prettier-plugin-monkeyc": "^1.0.71" }
+}

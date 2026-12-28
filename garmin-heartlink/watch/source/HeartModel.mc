@@ -1,3 +1,4 @@
+import Toybox.ActivityMonitor;
 import Toybox.Attention;
 import Toybox.Lang;
 import Toybox.System;
@@ -11,11 +12,23 @@ module Feel {
     const OFF = 2;
 }
 
+//! The short animation around the heart
+module Effect {
+    const NONE = 0;
+    const SENDING = 1;
+    const RECEIVING = 2;
+}
+
 //! Everything the app knows and does. The view only draws it, the delegates only call it.
 class HeartModel {
     private const TICK_MS = 50; // the shortest interval Connect IQ timers allow
     private const PLAY_MS = 12000;
     private const NOTICE_MS = 3000;
+    private const EFFECT_MS = 1200;
+    private const ALERT_MUTE_MS = 2500;
+    private const NUDGE_EVERY_MS = 3600000;
+    private const LOG_EVERY_MS = 3600000;
+    private const PAIRED_MS = 8000;
 
     var sensor as PulseSensor;
     var link as Link;
@@ -33,7 +46,29 @@ class HeartModel {
 
     private var _notice as ResourceId? = null;
     private var _noticeAt as Number = 0;
+    private var _noticeMs as Number = 0;
     private var _drawnAt as Number = 0;
+
+    private var _guard as HeartGuard;
+    private var _autoRunLimit as Number = 0;
+    private var _checkedAt as Number;
+    private var _movedAt as Number;
+    private var _steps as Number? = null;
+    private var _nudgedAt as Number? = null;
+    private var _loggedAt as Number? = null;
+    private var _mutedUntil as Number;
+    private var _effect as Number = Effect.NONE;
+    private var _effectAt as Number = 0;
+    private var _pairedAt as Number? = null;
+
+    //! Set while the friend's and my watch are being paired
+    var pairing as Pairing? = null;
+    //! Set by a screen that has moving parts
+    var isAnimated as Boolean = false;
+    //! The breathing screen is open: it has its own vibration
+    var isBreathing as Boolean = false;
+    //! Alert that no screen has shown yet
+    var alert as Number = Alert.NONE;
 
     function initialize() {
         sensor = new PulseSensor();
@@ -42,16 +77,23 @@ class HeartModel {
         myBeat = new BeatEngine();
         friendBeat = new BeatEngine();
         _timer = new Timer.Timer();
+        _guard = new HeartGuard();
+        var now = System.getTimer();
+        _checkedAt = now;
+        _movedAt = now;
+        _mutedUntil = now;
     }
 
     function start() as Void {
         sensor.start();
+        _autoRunLimit = HeartGuard.autoRunLimit();
         _timer.start(method(:onTick), TICK_MS, true);
     }
 
     function stop() as Void {
         _timer.stop();
         sensor.stop();
+        cancelPairing();
         link.stop();
         run.finishOnExit();
     }
@@ -61,6 +103,11 @@ class HeartModel {
         var now = System.getTimer();
         var myHr = sensor.getRate();
         link.tick(now, myHr, run.isActive());
+        tickPairing(now);
+        if (now - _checkedAt >= 1000) {
+            _checkedAt = now;
+            checkHeart(now, myHr);
+        }
 
         var pulse = link.takePulse();
         if (pulse != null) {
@@ -81,18 +128,165 @@ class HeartModel {
         var myStart = myBeat.tick(now, myHr);
         var friendStart = friendBeat.tick(now, getFriendRate());
 
-        var feel = getFeel();
+        var feel = isBreathing || now - _mutedUntil < 0 ? Feel.OFF : getFeel();
         if (myStart && feel == Feel.MINE) {
             myBeat.vibrate();
         } else if (friendStart && feel == Feel.FRIEND) {
             friendBeat.vibrate();
         }
 
-        // Redraw only when a heart changes size, and once a second for the texts
-        if (myFrame != myBeat.frame || friendFrame != friendBeat.frame || now - _drawnAt >= 1000) {
+        // Redraw when a heart changes size and once a second for the texts, and ten times a
+        // second only while something moves
+        var wait = isAnimated || getEffect() != Effect.NONE ? 100 : 1000;
+        if (myFrame != myBeat.frame || friendFrame != friendBeat.frame || now - _drawnAt >= wait) {
             _drawnAt = now;
             WatchUi.requestUpdate();
         }
+    }
+
+    //! Once a second: high heart rate, sitting for long, the daily resting heart rate
+    private function checkHeart(now as Number, hr as Number?) as Void {
+        var steps = ActivityMonitor.getInfo().steps;
+        var before = _steps;
+        if (steps != null) {
+            if (before != null && steps != before) {
+                _movedAt = now;
+            }
+            _steps = steps;
+        }
+
+        var kind = _guard.tick(now, hr, run.isActive(), getLimit(run.isActive()), _movedAt);
+        if (kind == Alert.GOOD_PACE) {
+            mute(now, 600);
+            Buzz.hint();
+            showNoticeFor(Rez.Strings.GoodPace, 6000);
+        } else if (kind == Alert.HELP || (kind != Alert.NONE && !isBreathing)) {
+            alert = kind;
+            mute(now, ALERT_MUTE_MS);
+            Buzz.alert();
+            lightUp();
+        }
+        if (alert != Alert.NONE && pairing == null) {
+            AlertView.show(self, alert);
+            alert = Alert.NONE;
+        }
+
+        AlertView.expire(now);
+
+        nudge(now);
+        var loggedAt = _loggedAt;
+        if (loggedAt == null || now - loggedAt >= LOG_EVERY_MS) {
+            _loggedAt = now;
+            HeartLog.record();
+        }
+    }
+
+    //! Beats per minute above which we warn, 0 = never
+    function getLimit(running as Boolean) as Number {
+        if (!running) {
+            return Settings.getNumber(Settings.REST_LIMIT, Settings.DEFAULT_REST_LIMIT);
+        }
+        var limit = Settings.getNumber(Settings.RUN_LIMIT, Settings.AUTO);
+        return limit == Settings.AUTO ? _autoRunLimit : limit;
+    }
+
+    function getAutoRunLimit() as Number {
+        return _autoRunLimit;
+    }
+
+    private function nudge(now as Number) as Void {
+        var nudgedAt = _nudgedAt;
+        if (run.isActive() || isBreathing || pairing != null
+            || (nudgedAt != null && now - nudgedAt < NUDGE_EVERY_MS)
+            || Settings.getNumber(Settings.MOVE, Settings.MOVE_OPEN) == Settings.OFF
+            || !MoveReminder.isDue()) {
+            return;
+        }
+        _nudgedAt = now;
+        mute(now, 600);
+        Buzz.hint();
+        showNoticeFor(Rez.Strings.TimeToMove, 10000);
+    }
+
+    //! No heartbeat vibration for a while, so that two vibrations never mix
+    private function mute(now as Number, ms as Number) as Void {
+        if (now + ms - _mutedUntil > 0) {
+            _mutedUntil = now + ms;
+        }
+    }
+
+    //! Pair with a new friend. The radio is used for this alone in the meantime.
+    function startPairing(shows as Boolean) as Pairing {
+        cancelPairing();
+        link.pause();
+        _pairedAt = null;
+        var started = new Pairing(shows, System.getTimer());
+        pairing = started;
+        return started;
+    }
+
+    //! The pairing screen was closed
+    function leavePairing() as Void {
+        if (_pairedAt == null && pairing != null) {
+            cancelPairing();
+            link.reload();
+        }
+    }
+
+    private function cancelPairing() as Void {
+        var current = pairing;
+        pairing = null;
+        if (current != null) {
+            current.radio.stop();
+        }
+    }
+
+    private function tickPairing(now as Number) as Void {
+        var current = pairing;
+        if (current == null) {
+            return;
+        }
+        current.tick(now);
+        var pairedAt = _pairedAt;
+        var secret = current.exchange.getSecret();
+        if (pairedAt == null && secret != null) {
+            _pairedAt = now;
+            Friends.add(secret);
+            Buzz.hint();
+        } else if (pairedAt != null && now - pairedAt > PAIRED_MS) {
+            // Until now we have told the other watch that all is well
+            cancelPairing();
+            link.reload();
+        }
+    }
+
+    //! Share with somebody else from the list
+    function useFriend(id as String) as Void {
+        Friends.activate(id);
+        link.reload();
+        WatchUi.requestUpdate();
+    }
+
+    function removeFriend(id as String) as Void {
+        Friends.remove(id);
+        link.reload();
+    }
+
+    private function startEffect(effect as Number) as Void {
+        _effect = effect;
+        _effectAt = System.getTimer();
+    }
+
+    function getEffect() as Number {
+        if (_effect != Effect.NONE && System.getTimer() - _effectAt >= EFFECT_MS) {
+            _effect = Effect.NONE;
+        }
+        return _effect;
+    }
+
+    //! Step 0 to 5 of the running animation
+    function getEffectStep() as Number {
+        return (System.getTimer() - _effectAt) * 6 / EFFECT_MS;
     }
 
     private function play(pulse as Dictionary, now as Number) as Void {
@@ -112,6 +306,7 @@ class HeartModel {
             }
         }
         friendBeat.push(valid, 12);
+        startEffect(Effect.RECEIVING);
         lightUp();
     }
 
@@ -161,8 +356,8 @@ class HeartModel {
         var hr = sensor.getRate();
         if (hr == null) {
             showNotice(Rez.Strings.NoOwnPulse);
-        } else {
-            link.sendTap(hr, sensor.getRecent());
+        } else if (link.sendTap(hr, sensor.getRecent())) {
+            startEffect(Effect.SENDING);
         }
     }
 
@@ -176,6 +371,11 @@ class HeartModel {
     }
 
     function showNotice(text as ResourceId) as Void {
+        showNoticeFor(text, NOTICE_MS);
+    }
+
+    private function showNoticeFor(text as ResourceId, ms as Number) as Void {
+        _noticeMs = ms;
         _notice = text;
         _noticeAt = System.getTimer();
         WatchUi.requestUpdate();
@@ -184,17 +384,19 @@ class HeartModel {
     //! Short message for the bottom of the screen
     function getStatusText() as ResourceId {
         var notice = _notice;
-        if (notice != null && System.getTimer() - _noticeAt < NOTICE_MS) {
+        if (notice != null && System.getTimer() - _noticeAt < _noticeMs) {
             return notice;
         }
         _notice = null;
-        switch (link.status) {
-            case LinkStatus.NOT_SET_UP: return Rez.Strings.Setup;
+        switch (link.getStatus()) {
+            case LinkStatus.NO_FRIENDS: return Rez.Strings.AddAFriend;
+            case LinkStatus.PICK_FRIEND: return Rez.Strings.PickFriend;
             case LinkStatus.NO_PHONE: return Rez.Strings.NoPhone;
             case LinkStatus.NO_SERVER: return Rez.Strings.NoServer;
             case LinkStatus.BAD_CODE: return Rez.Strings.BadCode;
             case LinkStatus.ROOM_FULL: return Rez.Strings.RoomFull;
             case LinkStatus.CONNECTING: return Rez.Strings.Connecting;
+            case LinkStatus.NO_RADIO: return Rez.Strings.NoRadio;
         }
         if (!link.hasFriend) {
             return Rez.Strings.NoFriend;

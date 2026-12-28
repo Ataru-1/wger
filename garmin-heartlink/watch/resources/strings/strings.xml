@@ -2,46 +2,128 @@
     <string id="AppName">Heart Link</string>
 
     <string id="SetServer">Server address</string>
-    <string id="SetServerHint">Starts with https://</string>
+    <string id="SetServerHint">Optional. Starts with https://</string>
     <string id="SetCode">Pair code</string>
-    <string id="SetCodeHint">Same on both watches, 16+ characters</string>
+    <string id="SetCodeHint">Only without radio. Same on both watches, 16+ characters</string>
     <string id="SetName">Your name</string>
     <string id="SetNameHint">Shown to your friend</string>
 
-    <string id="MyPulse">My pulse</string>
-    <string id="PulseOf">Pulse:</string>
-    <string id="Me">Me</string>
-    <string id="Friend">Friend</string>
-    <string id="Km">km</string>
-    <string id="Miles">mi</string>
+    <string id="Me">ME</string>
+    <string id="Friend">FRIEND</string>
+    <string id="Km">KM</string>
+    <string id="Miles">MI</string>
 
-    <string id="TapToSend">Tap to send</string>
-    <string id="Setup">Set up pairing</string>
-    <string id="NoPhone">No phone</string>
-    <string id="NoServer">No connection</string>
-    <string id="Connecting">Connecting...</string>
-    <string id="BadCode">Check pair code</string>
-    <string id="RoomFull">Code in use</string>
-    <string id="NoFriend">Friend not here</string>
-    <string id="FriendLost">Friend lost</string>
-    <string id="FriendNoPulse">No friend pulse</string>
+    <string id="TapToSend">TAP TO SEND</string>
+    <string id="AddAFriend">ADD A FRIEND</string>
+    <string id="PickFriend">PICK A FRIEND</string>
+    <string id="NoPhone">NO PHONE</string>
+    <string id="NoServer">NO CONNECTION</string>
+    <string id="Connecting">CONNECTING</string>
+    <string id="BadCode">CHECK CODE</string>
+    <string id="RoomFull">CODE IN USE</string>
+    <string id="NoRadio">NO RADIO</string>
+    <string id="NoFriend">FRIEND IS AWAY</string>
+    <string id="FriendLost">FRIEND LOST</string>
+    <string id="FriendNoPulse">NO PULSE YET</string>
 
-    <string id="Sending">Sending...</string>
-    <string id="Sent">Sent</string>
-    <string id="Felt">Friend felt it!</string>
-    <string id="NotSent">Not delivered</string>
-    <string id="NoOwnPulse">No pulse yet</string>
-    <string id="StopFirst">Stop run first</string>
-    <string id="RunFailed">Cannot record</string>
+    <string id="Sending">SENDING</string>
+    <string id="Sent">SENT</string>
+    <string id="Felt">FRIEND FELT IT</string>
+    <string id="NotSent">NOT DELIVERED</string>
+    <string id="NoOwnPulse">NO PULSE YET</string>
+    <string id="StopFirst">STOP RUN FIRST</string>
+    <string id="RunFailed">CANNOT RECORD</string>
+    <string id="GoodPace">GOOD PACE!</string>
+    <string id="TimeToMove">TIME TO MOVE</string>
+    <string id="ListFull">LIST IS FULL</string>
 
-    <string id="FeelTitle">Feel</string>
-    <string id="FeelMine">My pulse</string>
-    <string id="FeelFriend">Friend's pulse</string>
-    <string id="FeelOff">Off</string>
-    <string id="Selected">Selected</string>
+    <string id="MenuTitle">MENU</string>
+    <string id="FeelTitle">FEEL</string>
+    <string id="FriendsTitle">FRIENDS</string>
+    <string id="ProgressTitle">MY HEART</string>
+    <string id="BreatheTitle">BREATHE</string>
+    <string id="AlertsTitle">ALERTS</string>
+    <string id="NameTitle">MY NAME</string>
 
-    <string id="RunTitle">Run paused</string>
-    <string id="RunResume">Resume</string>
-    <string id="RunSave">Save</string>
-    <string id="RunDiscard">Discard</string>
+    <string id="FeelMine">MY PULSE</string>
+    <string id="FeelFriend">FRIEND</string>
+    <string id="Off">OFF</string>
+
+    <string id="AddFriend">ADD FRIEND</string>
+    <string id="UseFriend">SHARE NOW</string>
+    <string id="RemoveFriend">REMOVE</string>
+    <string id="RemoveTitle">REMOVE?</string>
+    <string id="RemoveForGood">REMOVE</string>
+    <string id="Keep">KEEP</string>
+    <string id="ShowCode">SHOW CODE</string>
+    <string id="EnterCode">ENTER CODE</string>
+
+    <string id="SearchShowHint">Hold both watches close. On the other one choose ENTER CODE.</string>
+    <string id="SearchEnterHint">Hold both watches close. On the other one choose SHOW CODE.</string>
+    <string id="SearchFound">Found! Getting ready...</string>
+    <string id="YourCode">YOUR CODE</string>
+    <string id="CodeHint">Enter this code on your friend's watch</string>
+    <string id="FriendsCode">FRIEND'S CODE</string>
+    <string id="WrongCode">WRONG CODE</string>
+    <string id="Delete">DEL</string>
+    <string id="CodeRight">CODE IS RIGHT</string>
+    <string id="CodeRightHint">Now choose YES on the other watch</string>
+    <string id="AlmostDone">ALMOST DONE</string>
+    <string id="AskHint">Does your friend's watch say CODE IS RIGHT?</string>
+    <string id="Yes">YES</string>
+    <string id="No">NO</string>
+    <string id="Paired">PAIRED!</string>
+    <string id="PairedHint">Your friend is saved in your list</string>
+    <string id="PairFailed">NOT PAIRED</string>
+    <string id="PairFailedHint">Please start again on both watches</string>
+    <string id="NoRadioHint">This watch did not open its radio. Use the phone instead, see the guide.</string>
+
+    <string id="RunTitle">PAUSED</string>
+    <string id="RunResume">GO ON</string>
+    <string id="RunSave">SAVE RUN</string>
+    <string id="RunDiscard">DELETE RUN</string>
+    <string id="DiscardTitle">DELETE?</string>
+    <string id="DiscardForGood">DELETE RUN</string>
+
+    <string id="RestingTitle">RESTING PULSE</string>
+    <string id="Today">TODAY</string>
+    <string id="Average">AVERAGE</string>
+    <string id="NoValues">NO VALUES YET</string>
+    <string id="TrendWait">TREND NEEDS</string>
+    <string id="MoreDay">more day</string>
+    <string id="MoreDays">more days</string>
+    <string id="TrendSteady">STEADY</string>
+    <string id="TrendSteadyHint">Keep moving, it pays off over time</string>
+    <string id="TrendLower">LOWER BY</string>
+    <string id="TrendLowerHint">Often goes along with better fitness</string>
+    <string id="TrendHigher">HIGHER BY</string>
+    <string id="TrendHigherHint">Sleep, stress or training can do this</string>
+    <string id="FitnessTitle">FITNESS</string>
+    <string id="Vo2">VO2 MAX</string>
+    <string id="ActiveWeek">ACTIVE MIN/WEEK</string>
+    <string id="MoveBar">SITTING</string>
+    <string id="MovedLately">WELL DONE!</string>
+
+    <string id="BreatheIn">INHALE</string>
+    <string id="BreatheOut">EXHALE</string>
+    <string id="TapToEnd">TAP TO END</string>
+
+    <string id="SlowDown">SLOW DOWN</string>
+    <string id="SlowDownHint">Ease off until your pulse is lower</string>
+    <string id="EaseOffHint">Take it easy for a few minutes</string>
+    <string id="HighPulse">HIGH PULSE</string>
+    <string id="RestHint">Stop, sit down and breathe slowly</string>
+    <string id="TapToClose">TAP TO CLOSE</string>
+    <string id="TapToBreathe">TAP: BREATHE</string>
+
+    <string id="HelpRest">Your pulse is still high. Stop and rest.</string>
+    <string id="HelpUnwell">If you feel unwell, get medical help.</string>
+    <string id="HelpEmergency">Chest pain, fainting or trouble breathing? Call emergency services now.</string>
+
+    <string id="RunLimit">RUN LIMIT</string>
+    <string id="RestLimit">REST LIMIT</string>
+    <string id="Auto">AUTO</string>
+    <string id="MoveTitle">SIT TOO LONG</string>
+    <string id="MoveOpen">WHILE OPEN</string>
+    <string id="MoveAlways">ALWAYS</string>
 </strings>
