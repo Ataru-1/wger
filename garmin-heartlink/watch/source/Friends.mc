@@ -19,6 +19,11 @@ class Friend {
         room = serverRoom;
         serverRoot = serverKey;
     }
+
+    //! For the run log. With another shared code it is another friend.
+    function logId() as String {
+        return id.equals(Friends.CODE_ID) ? id + "-" + (room.substring(0, 8) as String) : id;
+    }
 }
 
 //! The friend list. Kept in the app's storage on the watch, which other apps cannot read.

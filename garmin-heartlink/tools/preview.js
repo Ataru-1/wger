@@ -30,7 +30,7 @@ function resting(a, value) {
 }
 
 async function main() {
-    const sheets = { main: [], friends: [], health: [], menus: [], closed: [] };
+    const sheets = { main: [], friends: [], health: [], menus: [], closed: [], runlog: [] };
     const shot = (sheet, caption, a) => sheets[sheet].push({ caption, draws: a.draw() });
     const beat = (a, engine, frame) => { a.model[engine].frame = frame; };
 
@@ -176,7 +176,7 @@ async function main() {
     [w, a] = fresh();
     a.swipeLeft();
     shot('menus', 'Swipe left', a);
-    a.top().view.focus = 5;
+    a.top().view.focus = 6;
     shot('menus', 'Further down', a);
     a.choose('FEEL');
     shot('menus', 'What to feel', a);
@@ -204,7 +204,7 @@ async function main() {
     asleep(2, 58, 11);
     await w.run(3000);
     a.swipeLeft();
-    a.top().view.focus = 6;
+    a.top().view.focus = 7;
     shot('closed', 'The switch', a);
     a.choose('SHARING');
     shot('closed', 'Explained before it is on', a);
@@ -226,6 +226,37 @@ async function main() {
         line(215, 'sent you a heart pulse');
     } }, null);
     shot('closed', "Notification (Garmin's look will differ)", a);
+
+    // Run log. The numbers are examples, stored as the app does it.
+    [w, a] = fresh();
+    befriend(a, [['Sam', 84, { color: 0 }], ['Maximilian', 132, { color: 1 }], ['Mia', 88, { color: 4 }]]);
+    a.swipeLeft();
+    a.top().view.focus = 1;
+    shot('runlog', 'Below START RUN', a);
+    a.choose('RUN LOG');
+    shot('runlog', 'Empty', a);
+    a.back();
+    a.back();
+    a.storage.set('runLog', JSON.stringify([
+        [a.day - 30, 1500, 4210, 139, ['', 0, 0]], [a.day - 24, 2870, 8100, 144, []], [a.day - 9, 2646, 7050, 139, ['f1', 141, 379]],
+        [a.day - 6, 2210, 6020, 141, ['f0', 133, 368, 'f1', 141, 365, 'f2', 129, 371]],
+        [a.day - 3, 1793, 5010, 142, ['f0', 137, 366]], [a.day, 1934, 5230, 143, []]]));
+    a.swipeLeft();
+    a.choose('RUN LOG');
+    shot('runlog', 'Newest first', a);
+    a.top().view.focus = 3;
+    shot('runlog', 'Further down', a);
+    const look = (row, caption, swipes = 0) => {
+        a.top().delegate.onSelect(a.top().view.items[row]);
+        for (let i = 0; i < swipes; i++) a.swipeUp();
+        shot('runlog', caption, a);
+        a.back();
+    };
+    look(0, 'A run alone');
+    look(1, 'A run with Sam');
+    look(2, 'With three: the first');
+    look(2, 'Swipe up: the next', 1);
+    look(5, 'With a removed friend');
     process.stdout.write(JSON.stringify({ width, sheets }));
 }
 

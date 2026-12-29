@@ -47,6 +47,13 @@
 
     <string id="MenuTitle">MENU</string>
     <string id="StartRun">START RUN</string>
+    <string id="RunLogTitle">RUN LOG</string>
+    <string id="NoRuns">NO RUNS YET</string>
+    <string id="Alone">ALONE</string>
+    <string id="Together">TOGETHER</string>
+    <string id="Months">JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC</string>
+    <string id="RunSaved">RUN SAVED</string>
+    <string id="RunNotSaved">RUN NOT SAVED</string>
     <string id="FeelTitle">FEEL</string>
     <string id="FriendsTitle">FRIENDS</string>
     <string id="ProgressTitle">MY HEART</string>

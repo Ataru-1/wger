@@ -49,6 +49,10 @@ class PixelItem extends WatchUi.CustomMenuItem {
     var source as Link? = null;
     //! Heart colors: a small heart in front, with the icon on it
     var heart as Array<Number>? = null;
+    //! My heart has no checkered edge
+    var isMine as Boolean = false;
+    //! A list whose second lines differ in length looks calmer with all of them small
+    var isSmall as Boolean = false;
     private var _icon as Array<String>?;
     private var _rate as Number? = null;
     private var _age as Number? = null;
@@ -93,7 +97,7 @@ class PixelItem extends WatchUi.CustomMenuItem {
         var colors = heart;
         if (colors != null) {
             var small = Screen.px(dc, 2);
-            HeartArt.draw(dc, left + 11 * small, cy, small, small, getAge() != null ? Palette.dim(colors) : colors, true);
+            HeartArt.draw(dc, left + 11 * small, cy, small, small, getAge() != null ? Palette.dim(colors) : colors, !isMine);
             if (icon != null) {
                 Pixel.icon(dc, left + 11 * small, cy, cell + 1, icon, Palette.BLACK);
                 Pixel.icon(dc, left + 11 * small, cy, small, icon, 0xFFFFFF);
@@ -103,7 +107,7 @@ class PixelItem extends WatchUi.CustomMenuItem {
             Pixel.icon(dc, left + 4 * cell, cy, cell, icon, focused ? Palette.LIGHT : Palette.MID);
             left += 12 * cell;
         }
-        var right = Screen.px(dc, 332);
+        var right = Screen.px(dc, isSmall ? 338 : 332);
         if (isChosen) {
             Pixel.icon(dc, right - 4 * cell, cy, cell, Pixel.ICON_CHECK, Palette.LIGHT);
             right -= 10 * cell;
@@ -127,15 +131,15 @@ class PixelItem extends WatchUi.CustomMenuItem {
             right -= Pixel.widthOf("000", cell) + 3 * cell;
         }
         if (second.length() == 0) {
-            writeLeft(dc, left, cy, right - left, label, color);
+            writeLeft(dc, left, cy, right - left, 3, label, color);
         } else {
-            writeLeft(dc, left, cy - Screen.px(dc, 12), right - left, label, color);
-            writeLeft(dc, left, cy + Screen.px(dc, 13), right - left, second, Palette.MID);
+            writeLeft(dc, left, cy - Screen.px(dc, 12), right - left, 3, label, color);
+            writeLeft(dc, left, cy + Screen.px(dc, 13), right - left, isSmall ? 2 : 3, second, Palette.MID);
         }
     }
 
-    private function writeLeft(dc as Dc, left as Number, cy as Number, room as Number, text as String, color as Number) as Void {
-        var cell = Screen.px(dc, 3);
+    private function writeLeft(dc as Dc, left as Number, cy as Number, room as Number, size as Number, text as String, color as Number) as Void {
+        var cell = Screen.px(dc, size);
         var canWrite = Pixel.canWrite(text);
         while (canWrite && cell > 2 && Pixel.widthOf(text, cell) > room) {
             cell--;

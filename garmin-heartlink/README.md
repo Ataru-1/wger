@@ -13,12 +13,13 @@ A big pixel heart that beats with your pulse, on your watch and on your friend's
 - **Watch to watch by radio, without phone or internet**, when you are near each other. For long
   distance you can add a small server.
 - Run together and see both heart rates and both paces. The run is saved to Garmin Connect as a normal activity.
+- **RUN LOG** shows your last runs, and whether you ran alone or with whom.
 - What you send to a friend is encrypted from watch to watch. Nobody in between can read it.
 - See how your resting pulse changes over the weeks, get told when your pulse is too high, and
   breathe slowly with the heart.
 
-**Status: this app has not been compiled or tried on a real watch yet.** The first build may need
-small fixes. The biggest open question is the direct radio link: Garmin documents everything it
+**Status: the app has been built with Garmin's SDK 9.3.1 and started in Garmin's simulator, but not
+tried on a real watch yet.** The run log is newer than that build. The biggest open question is the direct radio link: Garmin documents everything it
 needs, but nobody has confirmed it between two Venu 4. If it does not work, use the phone instead,
 [see below](#far-apart-add-a-server).
 
@@ -63,7 +64,7 @@ with your name, swipe left and choose **MY NAME**.
 | Swipe up or down | One big heart, or both hearts. The watch remembers your choice. |
 | Tap while a message shows | Send your pulse back to the friend in the message, whoever you are viewing |
 | Back while a message shows | Close it. The heartbeat goes on. |
-| Swipe left, or press and hold | Menu: start run, what you feel, friends, my heart, breathe, alerts, sharing, my name |
+| Swipe left, or press and hold | Menu: start run, run log, what you feel, friends, my heart, breathe, alerts, sharing, my name |
 | Start button, or START RUN in the menu | Start a run. Press the button again to pause and see your average pace, then go on, save or delete. |
 | Back button or swipe right | Leave the app (not during a run) |
 
@@ -96,6 +97,7 @@ internet, cross = no connection. The app chooses by itself.
 | SAM GOT IT | It has arrived on Sam's watch. SAM FELT IT is said only if the app is open there. |
 | NO RADIO | The watch gives the app no radio channel. The app keeps trying. |
 | NO PHONE, NO CONNECTION | Only with a server: open Garmin Connect on the phone, check the address |
+| RUN NOT SAVED | The watch refused to save the run, so it is not in the run log either |
 | CODE IN USE | Two other watches are using this friendship. After reinstalling, wait a minute. |
 
 ## Friends
@@ -128,6 +130,24 @@ your own numbers get large.
   that is recording. If the watch puts Heart Link aside, it saves a run longer than a minute.
 - Whether pulse and radio go on while the screen is dark has to be tried on your watch. Try a short
   run first.
+
+### Run log
+
+![Run log](preview-runlog.png)
+
+Swipe left and choose **RUN LOG**, below START RUN. During a run it is not in the menu.
+
+- It lists your last 20 saved runs, the newest first, with the day and who ran with you. A red heart
+  means alone. With several friends you see the heart of one, and "SAM +1".
+- Tap a run for distance, time, average pulse and average pace, yours and your friend's. With several
+  friends, tap or swipe up for the next one.
+- **Together** means that a friend's pulse *and* pace reached your watch for at least 5 minutes, or for
+  half of a shorter run, but at least for one minute. Your friend has to start a run too. Sitting with the
+  app open does not count.
+- A friend's averages come from what your watch received, so your friend's own watch may say something
+  a little different. "--" means that nothing was measured. Pauses do not count.
+- Deleted runs are not in the log, and neither are runs from before this version.
+- If you remove a friend, the run stays. The name and that friend's values are deleted, and it says FRIEND.
 
 ## Sharing while the app is closed
 
@@ -279,7 +299,8 @@ your Garmin privacy settings. Your friends' pulses and names are not in it. Garm
 pulse and so on from the watch itself. The app sends neither these nor your location to anybody.
 
 **What stays on the watch:** the keys, your friends' names, colors and last pulse, your
-settings and one resting pulse per day. Whoever has your unlocked watch can use the app, and your friend's watch of course shows your
+settings, one resting pulse per day and the run log. Of a friend's values in a run the log keeps only the
+average pulse and pace. It is sent to nobody. Whoever has your unlocked watch can use the app, and your friend's watch of course shows your
 pulse to whoever looks at it. If you remove a friend, the keys are deleted and nothing more is sent.
 
 The methods are standard ones (AES-128, HMAC-SHA256, ECDH), but how this app puts them together has

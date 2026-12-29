@@ -1,6 +1,5 @@
 import Toybox.Graphics;
 import Toybox.Lang;
-import Toybox.System;
 import Toybox.WatchUi;
 
 //! Shared by all screens
@@ -17,6 +16,18 @@ module Screen {
 
     function title(dc as Dc, text as String) as Void {
         Pixel.write(dc, dc.getWidth() / 2, px(dc, 56), px(dc, 240), px(dc, 3), text, Palette.BRIGHT);
+    }
+
+    //! Minutes and seconds with a smaller unit behind them, on one baseline
+    function pace(dc as Dc, cx as Number, cy as Number, cell as Number, unitCell as Number, seconds as Numeric?, step as Number) as Void {
+        var digits = Texts.pace(seconds, step);
+        var unit = seconds != null ? Texts.paceUnit() : "";
+        var gap = seconds != null ? 2 * unitCell : 0;
+        var digitsWidth = Pixel.widthOf(digits, cell);
+        var left = cx - (digitsWidth + gap + Pixel.widthOf(unit, unitCell)) / 2;
+        var bottom = cy - Pixel.GLYPH_ROWS * cell / 2 + Pixel.GLYPH_ROWS * cell;
+        Pixel.writeAt(dc, left, bottom - Pixel.GLYPH_ROWS * cell, cell, digits, Palette.LIGHT);
+        Pixel.writeAt(dc, left + digitsWidth + gap, bottom - Pixel.GLYPH_ROWS * unitCell, unitCell, unit, Palette.LIGHT);
     }
 }
 
@@ -214,7 +225,7 @@ class MainView extends WatchUi.View {
     private function drawRun(dc as Dc) as Void {
         var cx = _width / 2;
         drawRoute(dc, cx, Screen.px(dc, 24));
-        Pixel.write(dc, cx, Screen.px(dc, 58), Screen.px(dc, 240), Screen.px(dc, 5), duration(_model.run.getTimerMs()), Palette.LIGHT);
+        Pixel.write(dc, cx, Screen.px(dc, 58), Screen.px(dc, 240), Screen.px(dc, 5), Texts.duration(_model.run.getTimerMs() / 1000), Palette.LIGHT);
         var friendPace = _model.getFriendPace();
         if (_model.getFriendRate() == null && friendPace == null && _model.message == null) {
             drawAlone(dc, cx);
@@ -222,8 +233,8 @@ class MainView extends WatchUi.View {
         }
         if (_model.message == null) {
             var tiny = Screen.px(dc, 3);
-            drawPace(dc, Screen.px(dc, 108), Screen.px(dc, 90), tiny, Screen.px(dc, 2), _model.run.getPace());
-            drawPace(dc, Screen.px(dc, 282), Screen.px(dc, 90), tiny, Screen.px(dc, 2), friendPace);
+            Screen.pace(dc, Screen.px(dc, 108), Screen.px(dc, 90), tiny, Screen.px(dc, 2), _model.run.getPace(), Pace.STEP);
+            Screen.pace(dc, Screen.px(dc, 282), Screen.px(dc, 90), tiny, Screen.px(dc, 2), friendPace, Pace.STEP);
         }
         drawRunner(dc, Screen.px(dc, 108), Texts.get(Rez.Strings.Me), _model.sensor.getRate(), Palette.MINE, false, _model.myBeat.frame);
         drawRunner(dc, Screen.px(dc, 282), _model.getViewedName(), _model.getFriendRate(), _model.getFriendColors(), true, _model.getFriendFrame());
@@ -232,7 +243,7 @@ class MainView extends WatchUi.View {
         for (var y = Screen.px(dc, 108); y < Screen.px(dc, 268); y += 4 * cell) {
             dc.fillRectangle(cx - cell / 2, y, cell, 2 * cell);
         }
-        Pixel.write(dc, cx, Screen.px(dc, 300), Screen.px(dc, 280), Screen.px(dc, 4), distance(_model.run.getDistance()), Palette.LIGHT);
+        Pixel.write(dc, cx, Screen.px(dc, 300), Screen.px(dc, 280), Screen.px(dc, 4), Texts.distance(_model.run.getDistance()), Palette.LIGHT);
         if (_model.message != null) {
             drawMessage(dc, cx);
         }
@@ -244,22 +255,10 @@ class MainView extends WatchUi.View {
         var frame = bpm == null ? 0 : _model.myBeat.frame;
         var cell = Screen.px(dc, 3);
         var cy = Screen.px(dc, 189);
-        drawPace(dc, cx, Screen.px(dc, 110), Screen.px(dc, 6), cell, _model.run.getPace());
+        Screen.pace(dc, cx, Screen.px(dc, 110), Screen.px(dc, 6), cell, _model.run.getPace(), Pace.STEP);
         HeartArt.draw(dc, Screen.px(dc, 77), cy, cell + (frame > 0 ? 1 : 0), cell + (frame > 1 ? 1 : 0), bpm == null ? Palette.NOBODY : Palette.MINE, false);
         Pixel.write(dc, Screen.px(dc, 228), cy, Screen.px(dc, 210), Screen.px(dc, 12), Texts.rate(bpm), 0xFFFFFF);
-        Pixel.write(dc, cx, Screen.px(dc, 278), Screen.px(dc, 290), Screen.px(dc, 5), distance(_model.run.getDistance()), Palette.LIGHT);
-    }
-
-    //! Minutes and seconds with a smaller unit behind them, on one baseline
-    private function drawPace(dc as Dc, cx as Number, cy as Number, cell as Number, unitCell as Number, seconds as Number?) as Void {
-        var digits = Texts.pace(seconds, Pace.STEP);
-        var unit = seconds != null ? Texts.paceUnit() : "";
-        var gap = seconds != null ? 2 * unitCell : 0;
-        var digitsWidth = Pixel.widthOf(digits, cell);
-        var left = cx - (digitsWidth + gap + Pixel.widthOf(unit, unitCell)) / 2;
-        var bottom = cy - Pixel.GLYPH_ROWS * cell / 2 + Pixel.GLYPH_ROWS * cell;
-        Pixel.writeAt(dc, left, bottom - Pixel.GLYPH_ROWS * cell, cell, digits, Palette.LIGHT);
-        Pixel.writeAt(dc, left + digitsWidth + gap, bottom - Pixel.GLYPH_ROWS * unitCell, unitCell, unit, Palette.LIGHT);
+        Pixel.write(dc, cx, Screen.px(dc, 278), Screen.px(dc, 290), Screen.px(dc, 5), Texts.distance(_model.run.getDistance()), Palette.LIGHT);
     }
 
     //! In a run the lowest line is only for what needs attention
@@ -300,24 +299,5 @@ class MainView extends WatchUi.View {
         }
         Pixel.write(dc, cx, Screen.px(dc, 186), Screen.px(dc, 150), cell, Pixel.shorten(name, 8), Palette.BRIGHT);
         Pixel.write(dc, cx, Screen.px(dc, 238), Screen.px(dc, 150), Screen.px(dc, 8), Texts.rate(bpm), 0xFFFFFF);
-    }
-
-    private function duration(ms as Number) as String {
-        var seconds = ms / 1000;
-        var minutes = seconds / 60;
-        var tail = (seconds % 60).format("%02d");
-        if (minutes < 60) {
-            return minutes.toString() + ":" + tail;
-        }
-        return (minutes / 60).toString() + ":" + (minutes % 60).format("%02d") + ":" + tail;
-    }
-
-    private function distance(meters as Float?) as String {
-        var miles = System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
-        var unit = Texts.get(miles ? Rez.Strings.Miles : Rez.Strings.Km);
-        if (meters == null) {
-            return "-- " + unit;
-        }
-        return (meters / (miles ? 1609.344 : 1000.0)).format("%.2f") + " " + unit;
     }
 }

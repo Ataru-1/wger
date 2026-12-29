@@ -3,6 +3,8 @@ import Toybox.WatchUi;
 
 //! What each menu contains
 module Menus {
+    const LOG_LETTERS = 17; // so many fit beside the heart
+
     function open(menu as PixelMenu, delegate as WatchUi.Menu2InputDelegate) as Void {
         WatchUi.pushView(menu, delegate, WatchUi.SLIDE_LEFT);
     }
@@ -24,6 +26,7 @@ module Menus {
         var menu = new PixelMenu(Texts.get(Rez.Strings.MenuTitle));
         if (!model.run.isActive()) {
             menu.add(:run, Texts.get(Rez.Strings.StartRun), Pixel.ICON_PLAY);
+            menu.add(:log, Texts.get(Rez.Strings.RunLogTitle), Pixel.ICON_LIST);
         }
         menu.add(:feel, Texts.get(Rez.Strings.FeelTitle), Pixel.ICON_HEART);
         menu.add(:friends, Texts.get(Rez.Strings.FriendsTitle), Pixel.ICON_FRIEND);
@@ -33,6 +36,43 @@ module Menus {
         menu.add(:closed, Texts.get(Rez.Strings.Sharing), Pixel.ICON_PHONE).value = describeClosed();
         menu.add(:name, Texts.get(Rez.Strings.NameTitle), Pixel.ICON_PLUS);
         open(menu, new MainMenuDelegate(model));
+    }
+
+    //! The newest run first
+    function openRunLog() as Void {
+        var runs = RunLog.load();
+        if (runs.size() == 0) {
+            WatchUi.pushView(new NoRunsView(), new NoRunsDelegate(), WatchUi.SLIDE_LEFT);
+            return;
+        }
+        var known = Friends.load();
+        var menu = new PixelMenu(Texts.get(Rez.Strings.RunLogTitle));
+        for (var i = runs.size() - 1; i >= 0; i--) {
+            var run = runs[i];
+            var item = menu.add(i, Texts.distance(run.meters > 0 ? run.meters.toFloat() : null), null);
+            item.isSmall = true;
+            var day = Texts.day(run.day) + " - ";
+            var count = run.friends.size();
+            if (count == 0) {
+                item.heart = Palette.MINE;
+                item.isMine = true;
+                item.value = day + Texts.get(Rez.Strings.Alone);
+                continue;
+            }
+            // The first one who is still in the friend list
+            var friend = null as Friend?;
+            for (var j = 0; j < count; j++) {
+                friend = RunLog.find(known, run.friends[j].id);
+                if (friend != null) {
+                    break;
+                }
+            }
+            var more = count > 1 ? " +" + (count - 1).toString() : "";
+            var name = Pixel.shorten(Texts.nameOr(friend != null ? friend.name : ""), LOG_LETTERS - day.length() - more.length());
+            item.heart = friend != null ? Palette.FRIENDS[friend.color] : Palette.NOBODY;
+            item.value = day + name + more;
+        }
+        open(menu, new RunLogMenuDelegate(runs));
     }
 
     function openFeel(model as HeartModel) as Void {
@@ -181,6 +221,8 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
         if (id == :run) {
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
             _model.startRun();
+        } else if (id == :log) {
+            Menus.openRunLog();
         } else if (id == :feel) {
             Menus.openFeel(_model);
         } else if (id == :friends) {
@@ -206,6 +248,20 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
             _model.isTyping = true;
             WatchUi.pushView(new WatchUi.TextPicker(PhoneSettings.myName()), new NameDelegate(_model), WatchUi.SLIDE_LEFT);
         }
+    }
+}
+
+class RunLogMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _runs as Array<LogRun>;
+
+    function initialize(runs as Array<LogRun>) {
+        Menu2InputDelegate.initialize();
+        _runs = runs;
+    }
+
+    function onSelect(item as MenuItem) as Void {
+        var view = new RunLogView(_runs[item.getId() as Number]);
+        WatchUi.pushView(view, new RunLogDelegate(view), WatchUi.SLIDE_LEFT);
     }
 }
 
@@ -348,7 +404,7 @@ class RunMenuDelegate extends WatchUi.Menu2InputDelegate {
             return;
         }
         if (choice == :save) {
-            _model.run.finish(true);
+            _model.finishRun(true);
         } else {
             _model.run.resume();
         }
@@ -372,7 +428,7 @@ class DiscardMenuDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as MenuItem) as Void {
         if (item.getId() == :discard) {
-            _model.run.finish(false);
+            _model.finishRun(false);
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else {
             onBack();

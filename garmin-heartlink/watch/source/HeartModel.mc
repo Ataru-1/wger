@@ -75,6 +75,7 @@ class HeartModel {
     private var _buzzUntil as Number; // the end of the last short vibration
     private var _sentAt as Number? = null;
     private var _pairedAt as Number? = null;
+    private var _record as RunRecord? = null; // of the run that is going on
 
     //! Set while the friend's and my watch are being paired
     var pairing as Pairing? = null;
@@ -101,6 +102,7 @@ class HeartModel {
         _page = Settings.getNumber(Settings.PAGE, Page.ONE);
         _timer = new Timer.Timer();
         _guard = new HeartGuard();
+        RunLog.forgetStrangers(); // the shared code may be a new one
         var now = System.getTimer();
         _checkedAt = now;
         _movedAt = now;
@@ -119,7 +121,8 @@ class HeartModel {
         sensor.stop();
         cancelPairing();
         link.stop();
-        run.finishOnExit();
+        // A run is still open: keep it unless it is too short to matter
+        finishRun(run.getTimerMs() >= 60000);
     }
 
     //! The only timer in the app
@@ -131,6 +134,7 @@ class HeartModel {
         if (now - _checkedAt >= 1000) {
             _checkedAt = now;
             run.tick();
+            record(now, myHr);
             checkHeart(now, myHr);
         }
 
@@ -167,6 +171,19 @@ class HeartModel {
         if (frames != myBeat.frame + 3 * friendBeat.frame + 9 * pulseBeat.frame || now - _drawnAt >= wait) {
             _drawnAt = now;
             WatchUi.requestUpdate();
+        }
+    }
+
+    //! For the run log, once a second
+    private function record(now as Number, myHr as Number?) as Void {
+        var running = _record;
+        if (running == null) {
+            return;
+        }
+        if (run.isActive() && !run.isPaused()) {
+            running.tick(now, myHr, link.friends);
+        } else {
+            running.pause();
         }
     }
 
@@ -460,6 +477,7 @@ class HeartModel {
 
     function removeFriend(id as String) as Void {
         Friends.remove(id);
+        RunLog.forgetStrangers();
         link.refresh();
     }
 
@@ -596,10 +614,30 @@ class HeartModel {
     function startRun() as Void {
         if (run.start()) {
             _feelRun = Feel.OFF;
+            _record = new RunRecord();
         } else {
             showNotice(Texts.get(Rez.Strings.RunFailed));
         }
         WatchUi.requestUpdate();
+    }
+
+    //! The log gets only what the watch has really saved
+    function finishRun(save as Boolean) as Void {
+        var running = _record;
+        _record = null;
+        if (!run.isActive()) {
+            return;
+        }
+        // The watch forgets time and distance when it saves
+        var entry = running != null ? running.finish(run.getTimerMs(), run.getDistance()) : null;
+        var isSaved = run.finish(save);
+        if (isSaved && entry != null) {
+            RunLog.add(entry);
+            RunLog.forgetStrangers(); // somebody removed during the run
+        }
+        if (save) {
+            showNotice(Texts.get(isSaved ? Rez.Strings.RunSaved : Rez.Strings.RunNotSaved));
+        }
     }
 
     function showNotice(text as String) as Void {
