@@ -23,7 +23,7 @@ module Menus {
     function openMain(model as HeartModel) as Void {
         var menu = new PixelMenu(Texts.get(Rez.Strings.MenuTitle));
         if (!model.run.isActive()) {
-            menu.add(:run, Texts.get(Rez.Strings.RunTogether), Pixel.ICON_PLAY);
+            menu.add(:run, Texts.get(Rez.Strings.StartRun), Pixel.ICON_PLAY);
         }
         menu.add(:feel, Texts.get(Rez.Strings.FeelTitle), Pixel.ICON_HEART);
         menu.add(:friends, Texts.get(Rez.Strings.FriendsTitle), Pixel.ICON_FRIEND);

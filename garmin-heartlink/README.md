@@ -63,8 +63,8 @@ with your name, swipe left and choose **MY NAME**.
 | Swipe up or down | One big heart, or both hearts. The watch remembers your choice. |
 | Tap while a message shows | Send your pulse back to the friend in the message, whoever you are viewing |
 | Back while a message shows | Close it. The heartbeat goes on. |
-| Swipe left, or press and hold | Menu: run together, what you feel, friends, my heart, breathe, alerts, sharing, my name |
-| Start button, or RUN TOGETHER in the menu | Start a run. Press the button again to pause and see your average pace, then go on, save or delete. |
+| Swipe left, or press and hold | Menu: start run, what you feel, friends, my heart, breathe, alerts, sharing, my name |
+| Start button, or START RUN in the menu | Start a run. Press the button again to pause and see your average pace, then go on, save or delete. |
 | Back button or swipe right | Leave the app (not during a run) |
 
 ![Menus](preview-menus.png)
