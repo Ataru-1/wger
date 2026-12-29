@@ -19,11 +19,6 @@ class Friend {
         room = serverRoom;
         serverRoot = serverKey;
     }
-
-    //! For my statistics. With another shared code it is another friend.
-    function statsId() as String {
-        return id.equals(Friends.CODE_ID) ? id + "-" + (room.substring(0, 8) as String) : id;
-    }
 }
 
 //! The friend list. Kept in the app's storage on the watch, which other apps cannot read.
@@ -122,16 +117,6 @@ module Friends {
             }
         }
         Application.Storage.setValue(LIST, list as Array<Application.PropertyValueType>);
-    }
-
-    //! Null: removed since
-    function findStats(friends as Array<Friend>, statsId as String) as Friend? {
-        for (var i = 0; i < friends.size(); i++) {
-            if (friends[i].statsId().equals(statsId)) {
-                return friends[i];
-            }
-        }
-        return null;
     }
 
     function isFull() as Boolean {

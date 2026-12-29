@@ -94,12 +94,10 @@ test('over menus and other screens, and back to the same place', async () => {
     a.back();
     a.back();
     a.swipeLeft();
-    a.choose('MY STATS');
     a.choose('MY HEART');
     a.tap(195, 195);
     await interrupted();
     assert.equal(a.top().view._page, 1);
-    a.back();
     a.back();
     a.choose('BREATHE');
     const from = w.time;

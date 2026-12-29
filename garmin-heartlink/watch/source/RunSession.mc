@@ -85,7 +85,11 @@ class RunSession {
     //! Seconds for a kilometer in the whole run without its pauses, or null while it is too short
     function getAveragePace() as Float? {
         var meters = getDistance();
-        return meters == null ? null : RunResult.averagePace(getTimerMs() / 1000.0, meters);
+        if (meters == null || meters < 100) {
+            return null;
+        }
+        var seconds = getTimerMs() / meters;
+        return seconds > 0 && seconds <= 1200 ? seconds : null;
     }
 
     function pause() as Void {
@@ -103,25 +107,27 @@ class RunSession {
         }
     }
 
-    //! Returns true if the watch has saved the run
-    function finish(save as Boolean) as Boolean {
+    function finish(save as Boolean) as Void {
         var session = _session;
         _session = null;
         _speeds = [] as Array<Float>;
         if (session == null) {
-            return false;
+            return;
         }
         if (session.isRecording()) {
             session.stop();
         }
-        var isSaved = false;
         if (save) {
-            isSaved = session.save();
+            session.save();
         } else {
             session.discard();
         }
         stopGps();
-        return isSaved;
+    }
+
+    //! The app is closing with a run open. Keep it unless it is too short to matter.
+    function finishOnExit() as Void {
+        finish(getTimerMs() >= 60000);
     }
 
     function getTimerMs() as Number {

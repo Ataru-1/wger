@@ -28,7 +28,6 @@ test('no resting rate from Garmin: nothing is stored or made up', async () => {
     await w.run(3 * SECONDS);
     assert.ok(!a.storage.has('resting'));
     a.swipeLeft();
-    a.choose('MY STATS');
     a.choose('MY HEART');
     a.draw();
     a.tap(195, 195);
