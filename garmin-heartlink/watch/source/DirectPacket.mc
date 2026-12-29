@@ -1,20 +1,35 @@
 import Toybox.Cryptography;
 import Toybox.Lang;
+import Toybox.StringUtil;
 
 //! What fits into one direct packet: 24 bits, of which the first 2 are the kind
 module DirectMessage {
-    const STATUS = 0; // my rate (0 = none) and the id of the friend's last tap I played (0 = none)
+    const STATUS = 0; // my rate (0 = none) and the id of the friend's last tap I got (0 = none)
     const TAP = 1;    // the rate to play and the id of the tap
-    const NAME = 2;   // two bytes of my name and their place
+    const NAME = 2;   // two bytes of my name, their place and the number of parts
 
-    const MAX_TAP_ID = 0x3FFF;
+    const MAX_TAP_ID = 255;
 
     function pack(kind as Number, rate as Number, id as Number) as Number {
-        return (kind << 22) | (rate << 14) | id;
+        return (kind << 22) | (rate << 14) | (id << 6);
     }
 
-    function packName(index as Number, first as Number, second as Number) as Number {
-        return (NAME << 22) | (index << 16) | (first << 8) | second;
+    function packName(index as Number, count as Number, first as Number, second as Number) as Number {
+        return (NAME << 22) | (index << 19) | ((count - 1) << 16) | (first << 8) | second;
+    }
+
+    //! We hear many packets that are for others. One in 16 million passes the check by chance,
+    //! so what does not make sense is refused too.
+    function isValid(message as Number) as Boolean {
+        var kind = kindOf(message);
+        if (kind == NAME) {
+            return ((message >> 19) & 7) <= ((message >> 16) & 7);
+        }
+        var hasRate = Rate.valid(rateOf(message)) != null;
+        if (kind == STATUS) {
+            return (message & 0x3F) == 0 && (hasRate || rateOf(message) == 0);
+        }
+        return kind == TAP && (message & 0x3F) == 0 && hasRate && idOf(message) != 0;
     }
 
     function kindOf(message as Number) as Number {
@@ -26,7 +41,47 @@ module DirectMessage {
     }
 
     function idOf(message as Number) as Number {
-        return message & MAX_TAP_ID;
+        return (message >> 6) & 0xFF;
+    }
+}
+
+module Rate {
+    //! The value if it can be a heart rate, else null
+    function valid(value as Object?) as Number? {
+        if (value instanceof Number && value >= 25 && value <= 250) {
+            return value;
+        }
+        return null;
+    }
+}
+
+//! Puts a name together from parts that arrive one by one
+class NameReader {
+    private var _parts as Array<Array<Number>?> = [] as Array<Array<Number>?>;
+
+    //! Returns the name when all parts are there, else null
+    function read(index as Number, count as Number, bytes as Array<Number>) as String? {
+        if (_parts.size() != count) {
+            _parts = new [count] as Array<Array<Number>?>;
+        }
+        _parts[index] = bytes;
+        var all = [] as Array<Number>;
+        for (var i = 0; i < count; i++) {
+            var part = _parts[i];
+            if (part == null) {
+                return null;
+            }
+            for (var k = 0; k < part.size(); k++) {
+                if (part[k] != 0) {
+                    all.add(part[k]);
+                }
+            }
+        }
+        try {
+            return all.size() > 0 ? StringUtil.utf8ArrayToString(all) as String : null;
+        } catch (e) {
+            return null; // parts of an old and a new name. The next round is right.
+        }
     }
 }
 
@@ -77,13 +132,6 @@ module Keys {
         return derive(secret, 0x13);
     }
 
-    //! The ANT device number both watches use. Never 0, which means "any".
-    function channelNumber(root as ByteArray) as Number {
-        var hash = derive(root, 1);
-        var number = ((hash[0] & 0xFF) << 8) | (hash[1] & 0xFF);
-        return number == 0 ? 1 : number;
-    }
-
     //! AES for one direction between two app starts. A salt is new at each start, so is the key.
     function cipher(root as ByteArray, from as ByteArray, to as ByteArray) as Cryptography.Cipher {
         var data = []b;
@@ -127,21 +175,6 @@ module Keys {
         return result;
     }
 
-    //! Text from outside: null unless it is exactly size bytes in small hex letters
-    function parseHex(text as String, size as Number) as ByteArray? {
-        if (text.length() != 2 * size) {
-            return null;
-        }
-        var chars = text.toUtf8Array();
-        for (var i = 0; i < chars.size(); i++) {
-            var char = chars[i];
-            if (!((char >= 48 && char <= 57) || (char >= 97 && char <= 102))) {
-                return null;
-            }
-        }
-        return fromHex(text);
-    }
-
     function hexDigit(char as Number) as Number {
         return char >= 97 ? char - 87 : char - 48;
     }
@@ -161,65 +194,94 @@ class DirectPeer {
     }
 }
 
-//! Turns messages into 8 byte radio packets and back.
+//! What my packets to all friends have in common: the salt of this app start and one counter.
+//! Because of the one counter nobody can tell how many friends a watch sends to.
+class DirectSender {
+    const MAX_COUNTER = 0x7FFF;
+
+    var salt as ByteArray;
+    var counter as Number = 0;
+
+    function initialize(newSalt as ByteArray) {
+        salt = newSalt;
+    }
+
+    function isUsedUp() as Boolean {
+        return counter > MAX_COUNTER;
+    }
+
+    function take() as Number {
+        counter++;
+        return counter - 1;
+    }
+
+    //! To everybody
+    function hello() as Array<Number> {
+        var packet = [0x80] as Array<Number>;
+        for (var i = 0; i < salt.size(); i++) {
+            packet.add(salt[i] & 0xFF);
+        }
+        return packet;
+    }
+
+    //! For nobody. Looks like a data packet.
+    function filler() as Array<Number> {
+        var number = take();
+        var packet = [number >> 8, number & 0xFF] as Array<Number>;
+        var bytes = Cryptography.randomBytes(6);
+        for (var i = 0; i < bytes.size(); i++) {
+            packet.add(bytes[i] & 0xFF);
+        }
+        return packet;
+    }
+}
+
+//! Turns messages for one friend into 8 byte radio packets and back.
 //!
 //! Hello packet: 0x80, then 7 random bytes (the salt of this app start).
 //! Data packet:  15 bit counter, 3 bytes encrypted message, 3 bytes check tag.
 //!
 //! The key of a data packet depends on the friend secret and on both salts. So a packet recorded
 //! earlier is worthless once either watch has restarted, and the counter covers the time between.
+//! A watch also hears the packets for others. They do not pass the check.
 class DirectSession {
     private const HELLO = 0x80;
-    private const MAX_COUNTER = 0x7FFF;
     private const MAX_RETIRED = 16;
 
     private var _root as ByteArray;
-    private var _salt as ByteArray;
-    private var _counter as Number = 0;
+    private var _sender as DirectSender;
     private var _peer as DirectPeer? = null;      // has sent a valid data packet
     private var _candidate as DirectPeer? = null; // only a hello so far, which anybody could send
     private var _retired as Array<ByteArray> = [] as Array<ByteArray>;
 
-    function initialize(root as ByteArray, salt as ByteArray) {
+    function initialize(root as ByteArray, sender as DirectSender) {
         _root = root;
-        _salt = salt;
+        _sender = sender;
     }
 
-    //! Time for a new salt. A counter must never be used twice with the same key.
-    function isUsedUp() as Boolean {
-        return _counter > MAX_COUNTER || _retired.size() >= MAX_RETIRED;
+    function needsNewSalt() as Boolean {
+        return _retired.size() >= MAX_RETIRED;
     }
 
-    //! Continue with a new salt. The friend picks it up from the next hello.
-    function renew(salt as ByteArray) as Void {
-        _salt = salt;
-        _counter = 0;
+    //! The sender has a new salt. The friend picks it up from the next hello.
+    function renew() as Void {
         _candidate = null;
         _retired = [] as Array<ByteArray>;
         var peer = _peer;
         if (peer != null) {
-            var renewed = new DirectPeer(_root, _salt, peer.salt);
+            var renewed = new DirectPeer(_root, _sender.salt, peer.salt);
             renewed.last = peer.last;
             _peer = renewed;
         }
     }
 
-    function hello() as Array<Number> {
-        var packet = [HELLO] as Array<Number>;
-        for (var i = 0; i < _salt.size(); i++) {
-            packet.add(_salt[i] & 0xFF);
-        }
-        return packet;
-    }
-
     //! Encrypt a 24 bit message. Null while we have not heard the friend's hello.
     function seal(message as Number) as Array<Number>? {
         var peer = _peer != null ? _peer : _candidate;
-        if (peer == null || isUsedUp()) {
+        if (peer == null || _sender.isUsedUp()) {
             return null;
         }
-        var counter = _counter;
-        _counter++;
+        var counter = _sender.take();
         var pad = block(peer.send, 1, counter, null);
         var packet = [
             counter >> 8,
@@ -273,7 +335,7 @@ class DirectSession {
         }
         var peer = _peer;
         var candidate = _candidate;
-        if (Keys.isSame(salt, _salt)
+        if (Keys.isSame(salt, _sender.salt)
             || (peer != null && Keys.isSame(salt, peer.salt))
             || (candidate != null && Keys.isSame(salt, candidate.salt))) {
             return;
@@ -283,7 +345,7 @@ class DirectSession {
                 return;
             }
         }
-        _candidate = new DirectPeer(_root, _salt, salt);
+        _candidate = new DirectPeer(_root, _sender.salt, salt);
     }
 
     private function isGenuine(peer as DirectPeer, counter as Number, packet as Array<Number>) as Boolean {

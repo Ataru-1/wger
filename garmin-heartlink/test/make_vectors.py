@@ -18,14 +18,14 @@ for code in ('k7m2p9xw4tq8rb5nh3cd', 'A-long_shared-Code_123', 'zzzzzzzzzzabcdef
     root = model.radio_root(secret)
     codes.append(
         {'code': code, 'root': root.hex(), 'room': model.server_room(secret)}
-        | {'channel': model.channel_number(root), 'serverRoot': model.server_root(secret).hex()}
+        | {'serverRoot': model.server_root(secret).hex()}
     )
 
 packets = []
 for counter in (0, 1, 255, 256, 12345, 32767):
     root, sender, receiver = some(32), some(7), some(7)
     kind = counter % 3
-    high, low = (counter % 8, 0x4AC3) if kind == model.NAME else (rng.randrange(256), 16383)
+    high, low = ((counter % 8, 8), 0x4AC3) if kind == model.NAME else (rng.randrange(25, 251), 255)
     value = model.message(kind, high, low)
     packet = model.seal(root, sender, receiver, counter, value)
     packets.append(
@@ -40,14 +40,17 @@ full = {
     'echoSalt': some(8).hex(),
     'echoCounter': 0x7FFFFFFF,
     'rate': 250,
-    'tapId': 16383,
+    'tapId': 255,
     'tapRate': 143,
-    'beats': [2400, 240] * 6,
-    'ackId': 9999,
-    'name': '\U0001f600' * 12,
+    'ackId': 254,
+    'number': 65535,
+    'namePart': 0,
+    'nameParts': 0,
+    'extra': [240, 24] * 7,
 }
-empty = {k: 0 for k in full} | {'salt': '00' * 8, 'echoSalt': 'ff' * 8, 'beats': [], 'name': ''}
-typical = full | {'counter': 7, 'echoCounter': 6, 'beats': [801, 799], 'name': 'Zoë'}
+empty = {k: 0 for k in full} | {'salt': '00' * 8, 'echoSalt': 'ff' * 8, 'extra': [0] * 14}
+name = {'namePart': 3, 'nameParts': 4, 'extra': list('Zoë'.encode().ljust(14, b'\0'))}
+typical = full | {'counter': 7, 'echoCounter': 6, 'tapId': 0, 'tapRate': 0} | name
 envelopes = []
 for mail in (full, empty, typical):
     root, sender_id, iv = some(32), some(8).hex(), some(16)

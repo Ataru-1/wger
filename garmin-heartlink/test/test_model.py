@@ -27,7 +27,6 @@ class ModelTest(unittest.TestCase):
             root = model.radio_root(secret)
             self.assertEqual(root.hex(), v['root'])
             self.assertEqual(model.server_room(secret), v['room'])
-            self.assertEqual(model.channel_number(root), v['channel'])
             self.assertEqual(model.server_root(secret).hex(), v['serverRoot'])
 
     def test_envelopes(self):

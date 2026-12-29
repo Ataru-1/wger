@@ -208,11 +208,7 @@ class BreatheView extends WatchUi.View {
         var isIn = half % 2 == 0;
         if (half != _half) {
             _half = half;
-            if (isIn) {
-                Buzz.breatheIn();
-            } else {
-                Buzz.breatheOut();
-            }
+            _model.breatheCue(isIn);
         }
 
         Screen.clear(dc);
@@ -264,6 +260,10 @@ class AlertView extends WatchUi.View {
         shownAt = System.getTimer();
     }
 
+    static function isOpen() as Boolean {
+        return _open != null;
+    }
+
     //! Open the message, or change the one that is still open
     static function show(model as HeartModel, alert as Number) as Void {
         var open = _open;
@@ -275,7 +275,11 @@ class AlertView extends WatchUi.View {
         }
         var view = new AlertView(model, alert);
         _open = view;
-        WatchUi.pushView(view, new AlertDelegate(model, view), WatchUi.SLIDE_UP);
+        if (MessageView.giveWay()) {
+            WatchUi.switchToView(view, new AlertDelegate(model, view), WatchUi.SLIDE_UP);
+        } else {
+            WatchUi.pushView(view, new AlertDelegate(model, view), WatchUi.SLIDE_UP);
+        }
     }
 
     //! Nobody wants to press buttons on a run: "slow down" goes away by itself

@@ -20,6 +20,11 @@ module Buzz {
         play([[100, 600], [0, 200], [100, 600], [0, 200], [100, 600]] as Array<Array<Number>>);
     }
 
+    //! "Ta-ta-ta-taa": a friend has sent a pulse, 0.6 s
+    function message() as Void {
+        play([[70, 60], [0, 70], [70, 60], [0, 70], [70, 60], [0, 70], [100, 210]] as Array<Array<Number>>);
+    }
+
     //! One friendly buzz: good pace, time to move, paired
     function hint() as Void {
         play([[60, 300]] as Array<Array<Number>>);

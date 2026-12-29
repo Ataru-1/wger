@@ -11,9 +11,11 @@ class Mail {
     var rate as Number = 0;
     var tapId as Number = 0;
     var tapRate as Number = 0;
-    var beats as Array<Number> = [] as Array<Number>;
     var ackId as Number = 0;              // the last tap the sender has received
-    var name as String = "";
+    var number as Number = 0;             // where the sender transmits by radio
+    var namePart as Number = 0;           // which part of the name is in extra, if there is no tap
+    var nameParts as Number = 0;          // 0: extra holds the beats before the tap, in 10 ms
+    var extra as Array<Number> = [] as Array<Number>;
 
     function initialize() {
     }
@@ -39,15 +41,15 @@ class EnvelopeKeys {
     }
 }
 
-//! Mail to text for the server and back: AES-128-CBC with a random IV, then HMAC-SHA256 over IV and
-//! ciphertext. Always the same size, so the server cannot tell what is in it.
+//! Mail to text for the server and back: AES-128-CBC with a random IV, then the first half of
+//! HMAC-SHA256 over IV and ciphertext. Always the same size, so the server cannot tell what is in it.
 module Envelope {
     const IV_SIZE = 16;
-    const TEXT_SIZE = 112;
-    const TAG_SIZE = 32;
-    const NAME_SIZE = 48;
-    const MAX_BEATS = 12;
-    const VERSION = 1;
+    const TEXT_SIZE = 48;
+    const TAG_SIZE = 16;
+    const EXTRA_SIZE = 14;
+    const LENGTH = 108; // as text
+    const VERSION = 2;
 
     function seal(keys as EnvelopeKeys, mail as Mail) as String {
         var iv = Cryptography.randomBytes(IV_SIZE);
@@ -55,21 +57,41 @@ module Envelope {
         sealed.addAll(iv);
         sealed.addAll(cipher(keys, iv).encrypt(pack(mail)));
         sealed.addAll(tag(keys, sealed));
-        return Keys.toHex(sealed);
+        return toText(sealed);
     }
 
     //! Null unless the friend has made exactly this text
     function open(keys as EnvelopeKeys, text as String) as Mail? {
-        var data = Keys.parseHex(text, IV_SIZE + TEXT_SIZE + TAG_SIZE);
-        if (data == null) {
-            return null;
-        }
+        var data = fromText(text);
         var end = IV_SIZE + TEXT_SIZE;
-        if (!Keys.isSame(tag(keys, data.slice(0, end)), data.slice(end, end + TAG_SIZE))) {
+        if (data == null || data.size() != end + TAG_SIZE
+            || !Keys.isSame(tag(keys, data.slice(0, end)), data.slice(end, end + TAG_SIZE))) {
             return null;
         }
         var iv = data.slice(0, IV_SIZE);
         return unpack(cipher(keys, iv).decrypt(data.slice(IV_SIZE, end)));
+    }
+
+    //! Base64 by the watch itself: shorter than hex, and much faster than a loop
+    function toText(data as ByteArray) as String {
+        return StringUtil.convertEncodedString(data, {
+            :fromRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY,
+            :toRepresentation => StringUtil.REPRESENTATION_STRING_BASE64
+        }) as String;
+    }
+
+    function fromText(text as String) as ByteArray? {
+        if (text.length() != LENGTH) {
+            return null;
+        }
+        try {
+            return StringUtil.convertEncodedString(text, {
+                :fromRepresentation => StringUtil.REPRESENTATION_STRING_BASE64,
+                :toRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY
+            }) as ByteArray;
+        } catch (e) {
+            return null; // not base64
+        }
     }
 
     function cipher(keys as EnvelopeKeys, iv as ByteArray) as Cryptography.Cipher {
@@ -87,7 +109,7 @@ module Envelope {
             :key => keys.check
         });
         hmac.update(data);
-        return hmac.digest();
+        return hmac.digest().slice(0, TAG_SIZE);
     }
 
     function pack(mail as Mail) as ByteArray {
@@ -100,16 +122,11 @@ module Envelope {
         addNumber(data, mail.rate, 1);
         addNumber(data, mail.tapId, 2);
         addNumber(data, mail.tapRate, 1);
-        for (var i = 0; i < MAX_BEATS; i++) {
-            addNumber(data, i < mail.beats.size() ? mail.beats[i] : 0, 2);
-        }
         addNumber(data, mail.ackId, 2);
-        var name = Keys.fromText(mail.name);
-        for (var i = 0; i < NAME_SIZE; i++) {
-            data.add(i < name.size() ? name[i] : 0);
-        }
-        while (data.size() < TEXT_SIZE) {
-            data.add(0);
+        addNumber(data, mail.number, 2);
+        data.add((mail.namePart << 4) | mail.nameParts);
+        for (var i = 0; i < EXTRA_SIZE; i++) {
+            data.add(i < mail.extra.size() ? mail.extra[i] & 0xFF : 0);
         }
         return data;
     }
@@ -126,21 +143,12 @@ module Envelope {
         mail.rate = numberAt(data, 25, 1);
         mail.tapId = numberAt(data, 26, 2);
         mail.tapRate = numberAt(data, 28, 1);
-        for (var i = 0; i < MAX_BEATS; i++) {
-            var beat = numberAt(data, 29 + 2 * i, 2);
-            if (beat != 0) {
-                mail.beats.add(beat);
-            }
-        }
-        mail.ackId = numberAt(data, 53, 2);
-        var name = [] as Array<Number>;
-        for (var i = 55; i < 55 + NAME_SIZE && data[i] != 0; i++) {
-            name.add(data[i] & 0xFF);
-        }
-        try {
-            mail.name = name.size() > 0 ? StringUtil.utf8ArrayToString(name) as String : "";
-        } catch (e) {
-            // A name that is no text. The rest is still good.
+        mail.ackId = numberAt(data, 29, 2);
+        mail.number = numberAt(data, 31, 2);
+        mail.namePart = (data[33] >> 4) & 0x0F;
+        mail.nameParts = data[33] & 0x0F;
+        for (var i = 34; i < 34 + EXTRA_SIZE; i++) {
+            mail.extra.add(data[i] & 0xFF);
         }
         return mail;
     }

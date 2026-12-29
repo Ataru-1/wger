@@ -39,7 +39,7 @@ class HeartLinkApp extends Application.AppBase {
     function onSettingsChanged() as Void {
         var model = _model;
         if (model != null) {
-            model.link.reload();
+            model.link.refresh();
             WatchUi.requestUpdate();
         }
     }

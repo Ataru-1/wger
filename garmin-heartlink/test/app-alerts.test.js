@@ -17,6 +17,7 @@ test('high rate at rest: alert, breathing, later the safety message', async () =
     a.model._movedAt -= 10 * MINUTES;
     a.hr = 140;
     assert.ok(await w.until(() => alertKind(a) === 4, 40 * SECONDS));
+    await w.run(3 * SECONDS); // the alert buzz is over
     a.tap(195, 195);
     assert.ok(a.model.isBreathing);
     const before = a.vibes.length;

@@ -23,6 +23,8 @@ module Screen {
 class MainView extends WatchUi.View {
     private const HEART_Y = 184;
     private const HEART_CELL = 10;
+    private const BOTH_Y = 164;
+    private const BOTH_CELL = 6;
 
     private var _model as HeartModel;
     private var _width as Number = 390;
@@ -37,18 +39,24 @@ class MainView extends WatchUi.View {
     }
 
     function onShow() as Void {
+        _model.isMainVisible = true;
+        _model.isTyping = false;
         // The Venu 4 has no menu gesture of its own. This shows the hint for the left swipe.
         if (self has :setActionMenuIndicator) {
             setActionMenuIndicator({ :enabled => true });
         }
     }
 
-    //! True if a touch at this point is on the big heart
+    function onHide() as Void {
+        _model.isMainVisible = false;
+    }
+
+    //! True if a touch at this point is on the big heart, or on one of both
     function isOnHeart(x as Number, y as Number) as Boolean {
-        var reach = _width * 125 / 390;
+        var isOne = _model.getPage() == Page.ONE;
         var dx = x - _width / 2;
-        var dy = y - _width * HEART_Y / 390;
-        return dx.abs() < reach && dy.abs() < reach;
+        var dy = y - _width * (isOne ? HEART_Y : BOTH_Y) / 390;
+        return dx.abs() < _width * (isOne ? 125 : 170) / 390 && dy.abs() < _width * (isOne ? 125 : 95) / 390;
     }
 
     function onUpdate(dc as Dc) as Void {
@@ -56,24 +64,28 @@ class MainView extends WatchUi.View {
         if (_model.run.isActive()) {
             drawRun(dc);
         } else {
-            drawHeart(dc);
+            if (_model.getPage() == Page.ONE) {
+                drawHeart(dc);
+            } else {
+                drawBoth(dc);
+            }
+            drawPages(dc);
         }
-        var status = Texts.get(_model.getStatusText());
-        Pixel.write(dc, _width / 2, Screen.px(dc, 341), Screen.px(dc, 256), Screen.px(dc, 3), status, Palette.MID);
+        Pixel.write(dc, _width / 2, Screen.px(dc, 341), Screen.px(dc, 256), Screen.px(dc, 3), _model.getStatusText(), Palette.MID);
     }
 
     private function drawHeart(dc as Dc) as Void {
         var cx = _width / 2;
         var cy = Screen.px(dc, HEART_Y);
-        var showFriend = _model.getFeel() == Feel.FRIEND;
+        var showFriend = _model.isViewedPlaying() || _model.getFeelChoice() == Feel.FRIEND;
         var myRate = _model.sensor.getRate();
         var friendRate = _model.getFriendRate();
         var bpm = showFriend ? friendRate : myRate;
         var colors = showFriend ? Palette.FRIEND : Palette.MINE;
-        var frame = showFriend ? _model.friendBeat.frame : _model.myBeat.frame;
+        var frame = showFriend ? _model.getFriendFrame() : _model.myBeat.frame;
 
         drawRoute(dc, cx, Screen.px(dc, 24));
-        var title = showFriend ? Texts.nameOr(_model.link.friendName) : Texts.get(Rez.Strings.Me);
+        var title = showFriend ? _model.getViewedName() : Texts.get(Rez.Strings.Me);
         Pixel.write(dc, cx, Screen.px(dc, 51), Screen.px(dc, 210), Screen.px(dc, 3), title, Palette.BRIGHT);
 
         if (bpm == null) {
@@ -86,15 +98,48 @@ class MainView extends WatchUi.View {
         if (frame == 2) {
             drawSparks(dc, cx, cy, cell, colors[1]);
         }
-        drawEffect(dc, cx, cy, cell);
+        drawSending(dc, cx, cy, cell);
         Pixel.writeShadowed(dc, cx, cy - cell / 2, cell * 15, Screen.px(dc, 9), Texts.rate(bpm), 0xFFFFFF, Palette.BLACK);
 
         // The other person in one line
         var y = Screen.px(dc, 310);
         if (showFriend) {
             drawOther(dc, cx, y, Texts.get(Rez.Strings.Me), myRate, Pixel.ICON_HEART, Palette.MINE);
-        } else if (_model.link.getStatus() != LinkStatus.NO_FRIENDS) {
-            drawOther(dc, cx, y, Texts.nameOr(_model.link.friendName), friendRate, Pixel.ICON_FRIEND, Palette.FRIEND);
+        } else if (_model.link.viewed != null) {
+            drawOther(dc, cx, y, _model.getViewedName(), friendRate, Pixel.ICON_FRIEND, Palette.FRIEND);
+        }
+    }
+
+    //! Mine and the friend's, each with its own beat
+    private function drawBoth(dc as Dc) as Void {
+        var cy = Screen.px(dc, BOTH_Y);
+        var cell = Screen.px(dc, BOTH_CELL);
+        drawRoute(dc, _width / 2, Screen.px(dc, 30));
+        drawOne(dc, Screen.px(dc, 115), cy, cell, Texts.get(Rez.Strings.Me), _model.sensor.getRate(), Palette.MINE, false, _model.myBeat.frame);
+        drawOne(dc, Screen.px(dc, 275), cy, cell, _model.getViewedName(), _model.getFriendRate(), Palette.FRIEND, true, _model.getFriendFrame());
+        if (_model.isSending()) {
+            // From my heart to the other
+            dc.setColor(Palette.MINE[0], Graphics.COLOR_TRANSPARENT);
+            var x = Screen.px(dc, 130) + _model.getSendingStep() * Screen.px(dc, 24);
+            for (var i = 0; i < 3; i++) {
+                dc.fillRectangle(x - i * 3 * cell, cy + Screen.px(dc, 46), 2 * cell, 2 * cell);
+            }
+        }
+    }
+
+    private function drawOne(dc as Dc, cx as Number, cy as Number, cell as Number, name as String, bpm as Number?, colors as Array<Number>, isFriend as Boolean, frame as Number) as Void {
+        frame = bpm == null ? 0 : frame;
+        HeartArt.draw(dc, cx, cy, cell + (frame > 0 ? 1 : 0), cell + (frame > 1 ? 1 : 0), bpm == null ? Palette.NOBODY : colors, isFriend);
+        Pixel.write(dc, cx, Screen.px(dc, 254), Screen.px(dc, 138), Screen.px(dc, 3), Pixel.shorten(name, 8), Palette.BRIGHT);
+        Pixel.write(dc, cx, Screen.px(dc, 296), Screen.px(dc, 130), Screen.px(dc, 7), Texts.rate(bpm), 0xFFFFFF);
+    }
+
+    //! Two dots: swipe up or down for the other page
+    private function drawPages(dc as Dc) as Void {
+        var cell = Screen.px(dc, 5);
+        for (var i = 0; i < 2; i++) {
+            dc.setColor(i == _model.getPage() ? Palette.BRIGHT : Palette.DARK, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(_width / 2 + (i == 0 ? -2 * cell : cell), Screen.px(dc, 364), cell, cell);
         }
     }
 
@@ -118,7 +163,8 @@ class MainView extends WatchUi.View {
 
     //! How the friend's data gets here: radio waves, a phone, or a cross
     private function drawRoute(dc as Dc, cx as Number, cy as Number) as Void {
-        var route = _model.link.route;
+        var link = _model.link.viewed;
+        var route = link != null ? link.route : Route.NONE;
         var cell = Screen.px(dc, 3);
         if (route == Route.DIRECT) {
             Pixel.icon(dc, cx, cy, cell, Pixel.ICON_DIRECT, Palette.BRIGHT);
@@ -142,19 +188,15 @@ class MainView extends WatchUi.View {
     // Six directions, times 10. Not up or down, where the texts are.
     private const RAYS = [[10, 0], [7, 6], [-7, 6], [-10, 0], [-8, -6], [8, -6]] as Array<Array<Number>>;
 
-    //! Sending: my red pixels fly out. Receiving: the friend's blue ones come in, twice as large.
-    private function drawEffect(dc as Dc, cx as Number, cy as Number, cell as Number) as Void {
-        var effect = _model.getEffect();
-        if (effect == Effect.NONE) {
+    //! Sending: my red pixels fly out
+    private function drawSending(dc as Dc, cx as Number, cy as Number, cell as Number) as Void {
+        if (!_model.isSending()) {
             return;
         }
-        var step = _model.getEffectStep();
-        var sending = effect == Effect.SENDING;
-        var distance = (sending ? 9 + step * 2 : 19 - step * 2) * cell;
-        var size = sending ? cell : 2 * cell;
-        dc.setColor(sending ? Palette.MINE[1] : Palette.FRIEND[1], Graphics.COLOR_TRANSPARENT);
+        var distance = (9 + _model.getSendingStep() * 2) * cell;
+        dc.setColor(Palette.MINE[1], Graphics.COLOR_TRANSPARENT);
         for (var i = 0; i < RAYS.size(); i++) {
-            dc.fillRectangle(cx + RAYS[i][0] * distance / 10 - size / 2, cy + RAYS[i][1] * distance / 10 - size / 2, size, size);
+            dc.fillRectangle(cx + RAYS[i][0] * distance / 10 - cell / 2, cy + RAYS[i][1] * distance / 10 - cell / 2, cell, cell);
         }
     }
 
@@ -163,13 +205,31 @@ class MainView extends WatchUi.View {
         drawRoute(dc, cx, Screen.px(dc, 24));
         Pixel.write(dc, cx, Screen.px(dc, 64), Screen.px(dc, 240), Screen.px(dc, 5), duration(_model.run.getTimerMs()), Palette.LIGHT);
         drawRunner(dc, Screen.px(dc, 108), Texts.get(Rez.Strings.Me), _model.sensor.getRate(), Palette.MINE, false, _model.myBeat.frame);
-        drawRunner(dc, Screen.px(dc, 282), Texts.nameOr(_model.link.friendName), _model.getFriendRate(), Palette.FRIEND, true, _model.friendBeat.frame);
+        drawRunner(dc, Screen.px(dc, 282), _model.getViewedName(), _model.getFriendRate(), Palette.FRIEND, true, _model.getFriendFrame());
         dc.setColor(Palette.DARK, Graphics.COLOR_TRANSPARENT);
         var cell = Screen.px(dc, 3);
         for (var y = Screen.px(dc, 108); y < Screen.px(dc, 268); y += 4 * cell) {
             dc.fillRectangle(cx - cell / 2, y, cell, 2 * cell);
         }
         Pixel.write(dc, cx, Screen.px(dc, 300), Screen.px(dc, 280), Screen.px(dc, 4), distance(_model.run.getDistance()), Palette.LIGHT);
+        if (_model.message != null) {
+            drawMessage(dc, cx);
+        }
+    }
+
+    //! A friend's pulse in a run: over the hearts and names, all numbers stay visible
+    private function drawMessage(dc as Dc, cx as Number) as Void {
+        var pulse = _model.message as Pulse;
+        var reply = _model.replyText;
+        Pixel.frame(dc, Screen.px(dc, 35), Screen.px(dc, 92), Screen.px(dc, 320), Screen.px(dc, 112), Screen.px(dc, 4), Palette.LIGHT);
+        var width = Screen.px(dc, 286);
+        if (reply != null) {
+            Pixel.write(dc, cx, Screen.px(dc, 148), width, Screen.px(dc, 4), reply, Palette.LIGHT);
+            return;
+        }
+        Pixel.write(dc, cx, Screen.px(dc, 122), width, Screen.px(dc, 4), Texts.nameOr(pulse.from.friend.name), 0xFFFFFF);
+        Pixel.write(dc, cx, Screen.px(dc, 150), width, Screen.px(dc, 3), Texts.get(Rez.Strings.SentPulse), Palette.LIGHT);
+        Pixel.write(dc, cx, Screen.px(dc, 177), width, Screen.px(dc, 3), Texts.get(Rez.Strings.TapToReply), Palette.BRIGHT);
     }
 
     private function drawRunner(dc as Dc, cx as Number, name as String, bpm as Number?, colors as Array<Number>, isFriend as Boolean, frame as Number) as Void {

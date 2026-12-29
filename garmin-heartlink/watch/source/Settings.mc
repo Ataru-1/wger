@@ -7,6 +7,7 @@ module Settings {
     const RUN_LIMIT = "runLimit";   // beats per minute, AUTO or OFF
     const REST_LIMIT = "restLimit"; // beats per minute or OFF
     const MOVE = "move";
+    const PAGE = "page";
 
     const OFF = 0;
     const AUTO = -1;

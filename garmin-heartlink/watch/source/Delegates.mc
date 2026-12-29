@@ -15,13 +15,12 @@ class MainDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(event as ClickEvent) as Boolean {
         var point = event.getCoordinates();
-        var status = _model.link.getStatus();
-        if (status == LinkStatus.NO_FRIENDS) {
+        if (_model.link.viewed == null) {
             Menus.openAdd(_model, false);
             return true;
         }
-        if (status == LinkStatus.PICK_FRIEND) {
-            Menus.openFriends(_model, false);
+        if (_model.message != null) {
+            _model.reply(); // the message on the run screen
             return true;
         }
         // While running, any tap counts: small targets are hard to hit
@@ -46,7 +45,7 @@ class MainDelegate extends WatchUi.BehaviorDelegate {
 
     function onBack() as Boolean {
         if (_model.run.isActive()) {
-            _model.showNotice(Rez.Strings.StopFirst);
+            _model.showNotice(Texts.get(Rez.Strings.StopFirst));
             return true;
         }
         return false; // leave the app
@@ -55,6 +54,18 @@ class MainDelegate extends WatchUi.BehaviorDelegate {
     function onHold(event as ClickEvent) as Boolean {
         Menus.openMain(_model);
         return true;
+    }
+
+    //! Swipe up or down: one heart or both. A run has its own screen with both.
+    function onNextPage() as Boolean {
+        if (!_model.run.isActive()) {
+            _model.turnPage();
+        }
+        return true;
+    }
+
+    function onPreviousPage() as Boolean {
+        return onNextPage();
     }
 
     //! Left swipe on the Venu 4

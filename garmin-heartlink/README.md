@@ -5,11 +5,14 @@ A big pixel heart that beats with your pulse, on your watch and on your friend's
 ![Main screens](preview-main.png)
 
 - The heart beats and the watch vibrates "lub-dub" in time with your pulse.
-- Tap the heart and your friend's watch plays your heartbeat for 12 seconds.
+- Swipe up to see both hearts side by side, each beating at its own speed.
+- Tap the heart and your friend's watch says "SAM SENT YOU A HEART PULSE" and plays your heartbeat
+  for 12 seconds. A tap there sends one back.
+- All your friends see your pulse while your app is open. You choose whose heart you look at.
 - **Watch to watch by radio, without phone or internet**, when you are near each other. For long
   distance you can add a small server.
 - Run together and see both heart rates. The run is saved to Garmin Connect as a normal activity.
-- What you send to your friend is encrypted from watch to watch. Nobody in between can read it.
+- What you send to a friend is encrypted from watch to watch. Nobody in between can read it.
 - See how your resting pulse changes over the weeks, get told when your pulse is too high, and
   breathe slowly with the heart.
 
@@ -55,7 +58,10 @@ with your name, swipe left and choose **MY NAME**.
 
 | Do this | What happens |
 |---|---|
-| Tap the heart | Send your pulse. "FRIEND FELT IT" means it played there. |
+| Tap a heart | Send your pulse to the friend on the screen. "SAM FELT IT" means it arrived there. |
+| Swipe up or down | One big heart, or both hearts. The watch remembers your choice. |
+| Tap while a message shows | Send your pulse back to the friend in the message, whoever you are viewing |
+| Back while a message shows | Close it. The heartbeat goes on. |
 | Swipe left, or press and hold | Menu: what you feel, friends, my heart, breathe, alerts, my name |
 | Start button | Start a run. Press again to pause, then go on, save or delete. |
 | Back button or swipe right | Leave the app (not during a run) |
@@ -64,14 +70,22 @@ with your name, swipe left and choose **MY NAME**.
 
 You are the red heart. Your friend is the blue one with the checkered edge. A green, still heart
 with "--" means there is no current pulse. The app never makes one up. In a run the vibration is off
-until you choose a pulse to feel, but a pulse your friend sends is always felt.
+until you choose a pulse to feel, but a pulse a friend sends is always felt.
 
-The small sign at the top shows the way to your friend: radio waves = direct, phone = over the
+**When a friend sends a pulse** the watch taps "ta-ta-ta-taa", shows who it was for 6 seconds and
+plays the heartbeat. This works on every screen of the app, and afterwards you are back where you
+were. In a run it is shorter and your numbers stay visible. Several friends take turns, and only the
+newest pulse of each one waits. A high pulse alert goes first. While Garmin's keyboard for your name
+is open, the message waits until you are done.
+
+The small sign at the top shows the way to the friend on the screen: radio waves = direct, phone = over the
 internet, cross = no connection. The app chooses by itself.
 
 | Message | Meaning |
 |---|---|
-| ADD A FRIEND, PICK A FRIEND | Tap the heart to do that |
+| ADD A FRIEND | Tap the heart to do that |
+| NOT SHARING | You have paused sharing with this friend, so a tap is not sent either |
+| NO PULSE YET | No reading: from your sensor after a tap, else from your friend's |
 | FRIEND IS AWAY | Not heard yet. Is the app open there? Give it up to a minute. |
 | FRIEND LOST | Nothing heard for 15 seconds |
 | NO RADIO | The watch gives the app no radio channel. The app keeps trying. |
@@ -80,12 +94,20 @@ internet, cross = no connection. The app chooses by itself.
 
 ## Friends
 
-- You can save several friends, but you share with **one at a time**, the one with the check mark.
+- You can save up to 8 friends. **While your app is open, all of them see your pulse**, whoever you
+  are viewing yourself. Nobody is told whom you view.
+- The list shows everybody's live pulse, or "--" if there is none from the last 15 seconds. The check
+  mark is the friend on your screen. Tap a name and **VIEW HEART** to look at somebody else.
+- **MY PULSE** in the same menu pauses sharing with that friend, and resumes it. The list then says
+  NOT SHARING. Your friend sees "--", just as if your sensor had no reading. You still see theirs.
 - **REMOVE** deletes the key from your watch. From then on neither watch can read anything new from
   the other. Ask your friend to remove you too, so that their watch stops trying.
 - Both of you need the app open, always. Garmin does not let it run in the background.
 - **Range:** not measured. Expect a few meters to a few tens of meters. Bodies block this radio, so
   on a run side by side is fine and far ahead is not.
+- **More than three friends near you at once:** the watch listens to three at a time. The one you view
+  always has a place, the others take turns, so in the list they show "--" now and then, and their
+  taps may take up to half a minute. If the watch gives the app fewer channels, all friends take turns.
 
 ## My heart, alerts and breathing
 
@@ -157,35 +179,49 @@ in an encrypted chat. Never upload the file with the code in it, also not to Git
 
 ## Privacy and security
 
-**Only your friend's watch can read what you send**: your pulse, your name, your taps and their
-rhythm. They are encrypted on your watch and decrypted on your friend's. The app has no ads, no
-statistics and no account, and it writes no logs.
+**Only your friends' watches can read what you send**: your pulse, your name, your taps and their
+rhythm. Each friend has an own key and gets an own copy, so friends cannot read each other's either.
+The app has no ads, no statistics and no account, and it writes no logs.
 
-**Over the server** goes one sealed packet every few seconds, always of the same size and in the same
-rhythm, also when there is no pulse, during a run or when you tap. The server, the web host and the
-Garmin Connect app on your phone, which passes it on, cannot open it. A changed, swapped or old
-packet is refused by the watch, also after a restart. The server keeps the last packet of each watch
-in memory, for under a minute, and writes nothing down. What it can still see or do:
+**What friends can find out about each other:** the app never tells them how many friends you have,
+who they are, whom you view, or that you paused somebody.
 
-- That two watches are talking, when, and from which internet addresses. A packet every 20 seconds
-  instead of every 2 to 3 means that you are near each other.
-- A random number for your watch and one for the two of you. They stay the same, so it can recognize
-  you, but not by name. Your web host may keep its own connection logs.
+- Your watch always sends by the same radio pattern, with random packets in empty places. Over the
+  server a friend gets only the own message.
+- Two of your friends who compare notes can find out that both know you: your radio number and your
+  watch's server number are the same for all. A paused friend can guess, if "--" never ends.
+- Your taps for others may make a friend's radio updates a little slower for some seconds. Seeing
+  this takes special equipment or a changed app.
+
+**Over the server** goes one small request every 2 to 3 seconds, or every 10 while no friend is
+there. It holds 2 or 4 sealed packets, all of the same size, empty places filled with random ones. The
+rhythm does not change when there is no pulse, during a run or when you tap. The server, the web host
+and the Garmin Connect app on your phone, which passes it on, cannot open the packets. A changed,
+swapped or old packet is refused by the watch, also after a restart. The server keeps the last packet
+for each friend in memory, for under a minute, and writes nothing down. What it can still see or do:
+
+- A random number for your watch and one for each friendship. They stay the same, so it can recognize
+  you, but not by name.
+- Which watches are friends of yours, because one request carries all of them, when they are active,
+  and from which internet addresses. It sees only roughly how many friends you have (1 or 2, 3 or 4,
+  5 to 8), but a place that never gets an answer is either empty or a friend who is never there.
+- That all your friends are near you: then a request comes only every 20 seconds.
 - Hold packets back or drop them. Your friend then sees "--". By lying about the time it could show
   a pulse as current that is up to one minute old, but not an older or a made up one.
+- Your web host may keep its own connection logs.
 
 **By radio** the packets are encrypted too.
 
-- Each friend has an own key, made while pairing. The 6 digit code makes sure that no device sits in
+- The key of each friend is made while pairing. The 6 digit code makes sure that no device sits in
   between: it would have one try with a chance of 1 in a million. Somebody who listens to the
   pairing cannot read anything.
-- A radio packet has only 8 bytes, so its check is shorter: a forged one has a chance of 1 in 16
-  million. That would take weeks of sending nonstop next to you, for one wrong number.
+- A radio packet has only 8 bytes, so its check is shorter: a forged pulse has a chance of about 1 in
+  a billion per packet.
 - Others nearby can see *that* your watch is sending, recognize it again, and jam the radio.
 
 **What goes to Garmin:** a run you save is a normal Garmin activity. Your own pulse, time and route go
 to *your* Garmin account when the watch syncs, as with every run, and who sees them there depends on
-your Garmin privacy settings. Your friend's pulse and name are not in it. Garmin also has your resting
+your Garmin privacy settings. Your friends' pulses and names are not in it. Garmin also has your resting
 pulse and so on from the watch itself. The app sends neither these nor your location to anybody.
 
 **What stays on the watch:** the keys, your friends' names, your settings and one resting pulse per
@@ -199,7 +235,7 @@ not been reviewed by an expert.
 
 ```bash
 cd server && python3 -m unittest -v test_server   # server
-cd test && npm install && npm test                # the watch code on two simulated watches, ~2 min
+cd test && npm install && npm test                # the watch code on up to nine simulated watches, ~1 min
 cd test && python3 -m unittest -v test_model      # second model of the rules (needs cryptography)
 python3 tools/preview.py                          # pictures and icons (needs Pillow, npm install)
 monkeyc -f watch/monkey.jungle -d venu445mm -o watch/bin/heartlink.prg -y /path/to/key.der -w -l 2

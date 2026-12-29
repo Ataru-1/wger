@@ -35,6 +35,7 @@ class World {
         this.random = random;
         this.loss = 0;           // share of radio packets that get lost
         this.near = true;        // the watches are in radio range
+        this.canHear = () => true; // (listener, sender) => boolean, for single pairs
         this.channels = [];
         this.air = [];           // every packet ever sent, for the eavesdropper
         this.relay = relay;
@@ -121,7 +122,14 @@ class Watch {
             this.sensorOn.invoke({ heartRate: this.hr });
             if (this.beatsOn && this.beats) this.beatsOn.invoke({ heartRateData: { heartBeatIntervals: this.beats } });
         }
-        if (this.dirty) { this.dirty = false; this.draw(); }
+        if (this.dirty) {
+            // Letter by letter takes most of the time of a test, so only an explicit draw() does that
+            this.dirty = false;
+            const { drawBits } = this.G.Pixel;
+            this.G.Pixel.drawBits = () => {};
+            this.draw();
+            this.G.Pixel.drawBits = drawBits;
+        }
     }
 
     // --- screen ---
@@ -163,6 +171,8 @@ class Watch {
     tap(x, y) { this.top().delegate.onTap({ getCoordinates: () => [Math.round(x * this.width / 390), Math.round(y * this.width / 390)] }); }
     tapHeart() { this.tap(195, 184); }
     key() { this.top().delegate.onKey ? this.top().delegate.onKey({ getKey: () => 4 }) : this.top().delegate.onSelect(); }
+    swipeUp() { return this.top().delegate.onNextPage(); }
+    swipeDown() { return this.top().delegate.onPreviousPage(); }
     swipeLeft() { this.top().delegate.onActionMenu(); }
     back() { return this.top().delegate.onBack(); }
     //! Choose a menu row by its text
@@ -174,7 +184,9 @@ class Watch {
         delegate.onSelect(item);
     }
     //! What the main screen says in its lowest line
-    status() { return this.string(this.model.getStatusText()); }
+    status() { return this.model.getStatusText(); }
+    //! What is drawn in Garmin.s font
+    texts() { return this.draw().filter((d) => d[0] === 'text').map((d) => d[4]); }
     string(id) { return strings()[id.res]; }
 
     api() {
@@ -183,7 +195,7 @@ class Watch {
         const plain = (o) => o;
         const G = {};
         G.Toybox = { Notifications: {} };
-        G.Lang = { Exception: WatchError };
+        G.Lang = { Exception: WatchError, format: (text, values) => text.replace(/\$(\d)\$/g, (_, i) => { if (typeof values[i - 1] !== 'string') throw new Error('format'); return values[i - 1]; }) };
         G.Rez = { Strings: new Proxy({}, { get: (_, id) => { if (!(id in strings())) throw new Error(`no string ${String(id)}`); return (resources[id] = resources[id] || { res: id }); }, has: () => true }) };
         G.System = {
             getTimer: () => w.now(),
@@ -197,6 +209,7 @@ class Watch {
             Storage: {
                 getValue: (k) => (w.storage.has(k) ? fromJson(JSON.parse(w.storage.get(k))) : null),
                 setValue: (k, v) => { w.storage.set(k, JSON.stringify(toJson(v))); },
+                deleteValue: (k) => { w.storage.delete(k); },
             },
             Properties: { getValue: (k) => w.properties[k] },
         };
@@ -262,6 +275,15 @@ class Watch {
         };
         G.StringUtil = { utf8ArrayToString: (a) => {
             try { return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(a)); } catch (e) { throw new WatchError('utf8'); }
+        },
+        REPRESENTATION_BYTE_ARRAY: 1,
+        REPRESENTATION_STRING_BASE64: 2,
+        convertEncodedString: (data, o) => {
+            const [from, to] = [o.opt('fromRepresentation'), o.opt('toRepresentation')];
+            if (from === 1 && to === 2) return data.toBuffer().toString('base64');
+            if (from !== 2 || to !== 1) throw new Error('representation');
+            if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.length % 4) throw new WatchError('base64');
+            return Bytes.from(Buffer.from(data, 'base64'));
         } };
         G.Cryptography = this.crypto();
         G.Ant = this.radio();
@@ -352,10 +374,10 @@ class Watch {
                 if (!this.payload) return;
                 world.air.push({ from: w, number: this.config.deviceNumber, type: this.config.deviceType, packet: this.payload.map((x) => x & 255) });
                 for (const c of world.channels) {
-                    const fits = c.watch !== w && !c.transmits && c.opened && world.near && c.config.deviceNumber === this.config.deviceNumber && c.config.deviceType === this.config.deviceType;
+                    const fits = c.watch !== w && !c.transmits && c.opened && world.near && world.canHear(c.watch, w) && c.config.deviceNumber === this.config.deviceNumber && c.config.deviceType === this.config.deviceType;
                     if (!fits || (c.synced && c.synced !== this)) continue;
                     // A watch that transmits at this instant hears nothing
-                    const deaf = world.channels.some((x) => x.watch === c.watch && x.transmits && x.opened && x.next - 250 === time);
+                    const deaf = world.channels.some((x) => x.watch === c.watch && x.transmits && x.opened && (x.next === time || x.next - 250 === time));
                     if (deaf || world.random() < world.loss) continue;
                     c.synced = this;
                     c.heard = time;
@@ -393,6 +415,7 @@ class Watch {
         Menu2InputDelegate.prototype.onBack = native();
         class CustomMenu extends Base {
             initialize(itemHeight, _, options) { Object.assign(this, { items: [], itemHeight, titleHeight: options.opt('titleItemHeight'), focus: 0 }); }
+            updateItem(i, at) { if (this.items[at] !== i) throw new Error('wrong row'); w.updatedRows = (w.updatedRows || 0) + 1; w.dirty = true; }
             addItem(i) { i.menu = this; this.items.push(i); }
             //! How the watch probably lays the menu out. Only for the preview.
             render(dc) {

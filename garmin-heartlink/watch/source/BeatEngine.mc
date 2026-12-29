@@ -71,10 +71,10 @@ class BeatEngine {
     }
 
     //! "Lub-dub" for the beat that has just started. Takes at most 210 ms, or 150 ms for a fast
-    //! heart, so it is over before the next beat even at 250 bpm (240 ms).
-    function vibrate() as Void {
+    //! heart, so it is over before the next beat even at 250 bpm (240 ms). Returns how long it takes.
+    function vibrate() as Number {
         if (!(Attention has :vibrate)) {
-            return;
+            return 0;
         }
         if (_interval < 400) {
             Attention.vibrate([
@@ -82,12 +82,14 @@ class BeatEngine {
                 new Attention.VibeProfile(0, 50),
                 new Attention.VibeProfile(60, 40)
             ] as Array<Attention.VibeProfile>);
+            return 150;
         } else {
             Attention.vibrate([
                 new Attention.VibeProfile(100, 70),
                 new Attention.VibeProfile(0, 90),
                 new Attention.VibeProfile(60, 50)
             ] as Array<Attention.VibeProfile>);
+            return 210;
         }
     }
 }

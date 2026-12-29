@@ -30,7 +30,7 @@ const symbols = new Map();
 const sym = (name) => { if (!symbols.has(name)) symbols.set(name, new Sym(name)); return symbols.get(name); };
 const isInt = (x) => typeof x === 'number';
 const num = (x) => { if (isInt(x)) return x; if (x instanceof Flt) return x.v; throw new Error(`not a number: ${show(x)}`); };
-const show = (x) => (x && x.constructor ? `${x.constructor.name} ${JSON.stringify(x).slice(0, 80)}` : String(x));
+const show = (x) => (x && x.constructor ? `${x.constructor.name} ${Object.keys(x)}` : String(x));
 const math = (f, g) => (a, b) => (isInt(a) && isInt(b) ? f(a, b) | 0 : new Flt((g || f)(num(a), num(b))));
 const bits = (f) => (a, b) => { if (!isInt(a) || !isInt(b)) throw new Error('bits of a non-integer'); return f(a, b) | 0; };
 const text = (x) => {
@@ -62,6 +62,7 @@ const range = (from, to, size) => {
 };
 
 const strings = {
+    toNumber: (s) => (/^[-+]?\d+/.test(s) ? parseInt(s, 10) : null),
     length: (s) => [...s].length,
     equals: (s, o) => s === o,
     substring: (s, a, b) => [...s].slice(...range(a, b, [...s].length)).join(''),

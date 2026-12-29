@@ -44,23 +44,31 @@ module Menus {
     //! fromMenu: this one takes the place of an open menu
     function openFriends(model as HeartModel, fromMenu as Boolean) as Void {
         var menu = new PixelMenu(Texts.get(Rez.Strings.FriendsTitle));
-        var friends = Friends.load();
-        var active = Friends.getActive();
-        for (var i = 0; i < friends.size(); i++) {
-            var item = menu.add(friends[i], Texts.nameOr(friends[i].name), Pixel.ICON_FRIEND);
-            item.isChosen = active != null && active.id.equals(friends[i].id);
+        var viewed = model.link.viewed;
+        for (var i = 0; i < model.link.friends.size(); i++) {
+            var friend = model.link.friends[i].friend;
+            var isViewed = viewed != null && viewed.friend.id.equals(friend.id);
+            var item = menu.add(friend.id, Texts.nameOr(friend.name), isViewed ? Pixel.ICON_CHECK : Pixel.ICON_FRIEND);
+            item.source = model.link;
+            item.value = friend.isPaused ? Texts.get(Rez.Strings.SharingPaused) : "";
         }
         menu.add(:add, Texts.get(Rez.Strings.AddFriend), Pixel.ICON_PLUS);
+        model.friendMenu = menu;
         show(menu, new FriendsMenuDelegate(model), fromMenu);
     }
 
     function openFriend(model as HeartModel, friend as Friend) as Void {
         var menu = new PixelMenu(Texts.nameOr(friend.name));
-        menu.add(:use, Texts.get(Rez.Strings.UseFriend), Pixel.ICON_CHECK);
+        menu.add(:view, Texts.get(Rez.Strings.ViewHeart), Pixel.ICON_FRIEND);
+        menu.add(:share, Texts.get(Rez.Strings.MyPulse), Pixel.ICON_HEART).value = describeSharing(friend);
         if (!friend.id.equals(Friends.CODE_ID)) {
             menu.add(:remove, Texts.get(Rez.Strings.RemoveFriend), Pixel.ICON_ALONE);
         }
         replace(menu, new FriendMenuDelegate(model, friend));
+    }
+
+    function describeSharing(friend as Friend) as String {
+        return Texts.get(friend.isPaused ? Rez.Strings.SharingPaused : Rez.Strings.SharingOn);
     }
 
     //! Going back is the first choice, so that a double tap removes nobody
@@ -169,6 +177,7 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :alerts) {
             Menus.openAlerts(_model);
         } else if (id == :name) {
+            _model.isTyping = true;
             WatchUi.pushView(new WatchUi.TextPicker(PhoneSettings.myName()), new NameDelegate(_model), WatchUi.SLIDE_LEFT);
         }
     }
@@ -185,7 +194,13 @@ class NameDelegate extends WatchUi.TextPickerDelegate {
 
     function onTextEntered(text as String, changed as Boolean) as Boolean {
         Settings.set(Settings.NAME, text);
-        _model.link.reload();
+        _model.link.refresh();
+        _model.isTyping = false;
+        return true;
+    }
+
+    function onCancel() as Boolean {
+        _model.isTyping = false;
         return true;
     }
 }
@@ -213,12 +228,19 @@ class FriendsMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 
     function onSelect(item as MenuItem) as Void {
+        _model.friendMenu = null;
         var id = item.getId();
-        if (id instanceof Friend) {
-            Menus.openFriend(_model, id);
+        var link = id instanceof String ? _model.link.find(id) : null;
+        if (link != null) {
+            Menus.openFriend(_model, link.friend);
         } else {
             Menus.openAdd(_model, true);
         }
+    }
+
+    function onBack() as Void {
+        _model.friendMenu = null;
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
     }
 }
 
@@ -233,10 +255,16 @@ class FriendMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 
     function onSelect(item as MenuItem) as Void {
-        if (item.getId() == :remove) {
+        var id = item.getId();
+        if (id == :remove) {
             Menus.openRemove(_model, _friend);
+        } else if (id == :share) {
+            _friend.isPaused = !_friend.isPaused;
+            _model.setPaused(_friend.id, _friend.isPaused);
+            (item as PixelItem).value = Menus.describeSharing(_friend);
+            WatchUi.requestUpdate();
         } else {
-            _model.useFriend(_friend.id);
+            _model.viewFriend(_friend.id);
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
         }
     }
@@ -271,7 +299,7 @@ class AddMenuDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item as MenuItem) as Void {
         if (Friends.isFull()) {
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
-            _model.showNotice(Rez.Strings.ListFull);
+            _model.showNotice(Texts.get(Rez.Strings.ListFull));
             return;
         }
         var view = new PairView(_model, item.getId() == true);

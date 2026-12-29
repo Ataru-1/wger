@@ -1,7 +1,7 @@
-"""Heart Link relay: a mailbox where two watches swap sealed messages.
+"""Heart Link relay: mailboxes where pairs of watches swap sealed messages.
 
-The watches encrypt everything (watch/source/Envelope.mc). This server has no key: it sees a room,
-two random device ids and blobs that always have the same size.
+The watches encrypt everything (watch/source/Envelope.mc). This server has no key: it sees random
+device ids, the rooms each of them uses, and blobs that always have the same size.
 
 Standard library only. Only the latest blob of each watch is kept, in memory, and expires within
 seconds; nothing is written to disk or logged. Run exactly one instance (two would not see each
@@ -19,14 +19,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 DEVICE_TTL = 45  # seconds without a request until a watch loses its slot
-MAX_BODY = 512
-MAX_ROOMS = 200
+MAX_BODY = 1024
+MAX_MAIL = 4  # rooms in one request
+MAX_ROOMS = 4000
 
-FIELDS = {
-    'room': re.compile(r'[0-9a-f]{32}'),
-    'id': re.compile(r'[0-9a-f]{16}'),
-    'blob': re.compile(r'[0-9a-f]{320}'),
-}
+DEVICE_ID = re.compile(r'[0-9a-f]{16}')
+# Name of the room, then 80 bytes in base64
+MAIL = re.compile(r'([0-9a-f]{32})([A-Za-z0-9+/]{107}=)')
 
 
 class ApiError(Exception):
@@ -53,20 +52,35 @@ class Bucket:
 
 
 class Device:
+    """What one watch has left in one room."""
+
+    def __init__(self):
+        self.seen = 0
+        self.blob = ''
+
+
+class Watch:
     def __init__(self, now):
         self.bucket = Bucket(rate=2, burst=10, now=now)
         self.seen = now
-        self.blob = None
 
 
 def parse(data):
-    """Check the shape of one request. Exactly these fields: nothing readable gets in by mistake."""
-    if not isinstance(data, dict) or data.keys() != FIELDS.keys():
+    """Returns device id and {room: blob}. Only this shape: nothing readable gets in by mistake."""
+    if not isinstance(data, dict) or data.keys() != {'id', 'mail'}:
         raise ApiError(400, 'bad fields')
-    for name, regex in FIELDS.items():
-        if not isinstance(data[name], str) or not regex.fullmatch(data[name]):
-            raise ApiError(400, f'bad {name}')
-    return data
+    device_id, mail = data['id'], data['mail']
+    if not isinstance(device_id, str) or not DEVICE_ID.fullmatch(device_id):
+        raise ApiError(400, 'bad id')
+    if not isinstance(mail, list) or not 1 <= len(mail) <= MAX_MAIL:
+        raise ApiError(400, 'bad mail')
+    matches = [MAIL.fullmatch(item) if isinstance(item, str) else None for item in mail]
+    if not all(matches):
+        raise ApiError(400, 'bad mail')
+    rooms = dict(match.groups() for match in matches)
+    if len(rooms) != len(mail):
+        raise ApiError(400, 'same room twice')
+    return device_id, rooms
 
 
 class Relay:
@@ -74,6 +88,7 @@ class Relay:
         self.clock = clock
         self.lock = threading.Lock()
         self.rooms = {}  # room -> {device id: Device}
+        self.watches = {}  # device id -> Watch
         self.bucket = Bucket(rate=20, burst=60, now=clock())
 
     def sweep(self):
@@ -87,6 +102,9 @@ class Relay:
                     del room[device_id]
             if not room:
                 del self.rooms[key]
+        for device_id, watch in list(self.watches.items()):
+            if now - watch.seen > DEVICE_TTL:
+                del self.watches[device_id]
 
     def check_global_rate(self):
         with self.lock:
@@ -94,29 +112,30 @@ class Relay:
                 raise ApiError(429, 'slow down')
 
     def sync(self, data):
-        req = parse(data)
+        """Leave one blob in each room and take the other watch's blobs, in the same order."""
+        device_id, mail = parse(data)
         with self.lock:
             now = self.clock()
             self._sweep(now)
-            room = self.rooms.get(req['room'])
-            if room is None:
-                if len(self.rooms) >= MAX_ROOMS:
-                    raise ApiError(503, 'server full')
-                room = self.rooms[req['room']] = {}
-            me = room.get(req['id'])
-            if me is None:
-                if len(room) >= 2:
-                    raise ApiError(409, 'room already used by two watches')
-                me = room[req['id']] = Device(now)
-            if not me.bucket.take(now):
+            watch = self.watches.setdefault(device_id, Watch(now))
+            watch.seen = now
+            if not watch.bucket.take(now):
                 raise ApiError(429, 'slow down')
+            if len(self.rooms.keys() | mail.keys()) > MAX_ROOMS:
+                raise ApiError(503, 'server full')
+            return {'mail': [self._swap(room, device_id, blob, now) for room, blob in mail.items()]}
 
-            me.seen, me.blob = now, req['blob']
-            for device_id, friend in room.items():
-                if device_id != req['id'] and friend.blob:
-                    age = int(now - friend.seen)
-                    return {'friend': {'id': device_id, 'age': age, 'blob': friend.blob}}
-            return {'friend': None}
+    def _swap(self, key, device_id, blob, now):
+        """Id, age and blob of the other watch as one text, None if there is none, or 'full'."""
+        room = self.rooms.setdefault(key, {})
+        if device_id not in room and len(room) >= 2:
+            return 'full'
+        me = room.setdefault(device_id, Device())
+        me.seen, me.blob = now, blob
+        for other_id, other in room.items():
+            if other_id != device_id:
+                return f'{other_id}{int(now - other.seen):02d}{other.blob}'
+        return None
 
 
 def make_handler(relay):

@@ -5,6 +5,7 @@ test_model.py checks the model, vectors.test.js the watch code.
 """
 
 # Standard Library
+import base64
 import hashlib
 import hmac
 import math
@@ -37,14 +38,14 @@ def server_root(secret):
 
 
 def envelope(root, sender_id, iv, mail):
-    """What a watch gives to the server, in hex. mail: dict with the fields in this order."""
+    """What a watch gives to the server, in base64. mail: dict with the fields in this order."""
 
     def number(value, size):
         return value.to_bytes(size, 'big')
 
     text = b''.join(
         [
-            b'\x01',
+            b'\x02',
             bytes.fromhex(mail['salt']),
             number(mail['counter'], 4),
             bytes.fromhex(mail['echoSalt']),
@@ -52,19 +53,16 @@ def envelope(root, sender_id, iv, mail):
             number(mail['rate'], 1),
             number(mail['tapId'], 2),
             number(mail['tapRate'], 1),
-            b''.join(number(beat, 2) for beat in mail['beats']).ljust(24, b'\0'),
             number(mail['ackId'], 2),
-            mail['name'].encode().ljust(48, b'\0'),
+            number(mail['number'], 2),
+            number(mail['namePart'] << 4 | mail['nameParts'], 1),
+            bytes(mail['extra']),
         ]
-    ).ljust(112, b'\0')
+    )
     encryption = sha(root, b'\x01', sender_id.encode())[:16]
     check = sha(root, b'\x02', sender_id.encode())
     sealed = iv + Cipher(algorithms.AES(encryption), modes.CBC(iv)).encryptor().update(text)
-    return (sealed + hmac.digest(check, sealed, 'sha256')).hex()
-
-
-def channel_number(root):
-    return int.from_bytes(sha(root, b'\x01')[:2], 'big') or 1
+    return base64.b64encode(sealed + hmac.digest(check, sealed, 'sha256')[:16]).decode()
 
 
 def pair(shows_key, nonce, enters_key, shared):
@@ -76,9 +74,10 @@ def pair(shows_key, nonce, enters_key, shared):
 
 
 def message(kind, high, low):
+    """Name: index and number of parts, two bytes. Else: rate and tap id."""
     if kind == NAME:
-        return kind << 22 | high << 16 | low
-    return kind << 22 | high << 14 | low
+        return kind << 22 | high[0] << 19 | high[1] - 1 << 16 | low
+    return kind << 22 | high << 14 | low << 6
 
 
 def _block(root, sender, receiver, use, counter, data=b''):

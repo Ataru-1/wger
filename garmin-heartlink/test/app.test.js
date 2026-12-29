@@ -2,7 +2,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Watch, world, pair } = require('./helpers');
+const { Watch, world, pair, linkTo, befriend } = require('./helpers');
+
+const { $ } = require('./watch');
 
 const SECONDS = 1000;
 
@@ -51,16 +53,14 @@ test('every name fits, also one the pixel font cannot write', async () => {
         for (const width of [390, 454]) {
             const w = world(8);
             const a = new Watch(w, { width }).start();
-            a.model.link._direct = {};
-            a.model.link.friendName = name;
-            a.model.link.hasFriend = true;
-            a.model.link._friendHr = 200;
-            a.model.link._friendAt = a.now();
+            befriend(a, [[name, 200]]);
             a.hr = 188;
             a.sensorOn.invoke({ heartRate: 188 });
-            a.model.link.getStatus = () => 7;
-            for (const running of [false, true]) {
-                if (running) a.model.startRun();
+            for (const screen of ['one', 'both', 'message', 'reply', 'run', 'run message', 'run reply']) {
+                if (screen === 'both') a.swipeUp();
+                if (screen === 'run') { a.back(); a.model.startRun(); }
+                if (screen.endsWith('message')) { a.model._mutedUntil = a.model._buzzUntil = a.now(); a.model.playing = null; a.model.announce($.create(a.G.Pulse, [linkTo(a), 200, []]), a.now()); }
+                if (screen.endsWith('reply')) a.model.replyText = a.G.Texts.sendingTo(name);
                 for (const d of a.draw()) {
                     const right = d[0] === 'rect' ? d[1] + d[3] : d[1] + d[3] * d[4].length * 0.21;
                     const left = d[0] === 'rect' ? d[1] : d[1] - d[3] * d[4].length * 0.21;
@@ -68,7 +68,7 @@ test('every name fits, also one the pixel font cannot write', async () => {
                     if (d[0] === 'rect' && d[3] === width) continue; // background
                     for (const x of [left, right]) {
                         const r = Math.hypot(x - width / 2, top - width / 2);
-                        assert.ok(r <= width / 2, `${name} ${width} running ${running}: ${JSON.stringify(d)}`);
+                        assert.ok(r <= width / 2, `${name} ${width} ${screen}: ${JSON.stringify(d)}`);
                     }
                 }
             }

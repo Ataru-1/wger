@@ -15,7 +15,6 @@
 
     <string id="TapToSend">TAP TO SEND</string>
     <string id="AddAFriend">ADD A FRIEND</string>
-    <string id="PickFriend">PICK A FRIEND</string>
     <string id="NoPhone">NO PHONE</string>
     <string id="NoServer">NO CONNECTION</string>
     <string id="Connecting">CONNECTING</string>
@@ -28,8 +27,14 @@
 
     <string id="Sending">SENDING</string>
     <string id="Sent">SENT</string>
-    <string id="Felt">FRIEND FELT IT</string>
+    <string id="SendingTo">SENDING TO $1$</string>
+    <string id="Felt">$1$ FELT IT</string>
     <string id="NotSent">NOT DELIVERED</string>
+    <string id="SharingPaused">NOT SHARING</string>
+    <string id="SentYouA">SENT YOU A</string>
+    <string id="HeartPulse">HEART PULSE</string>
+    <string id="SentPulse">SENT A PULSE</string>
+    <string id="TapToReply">TAP: SEND BACK</string>
     <string id="NoOwnPulse">NO PULSE YET</string>
     <string id="StopFirst">STOP RUN FIRST</string>
     <string id="RunFailed">CANNOT RECORD</string>
@@ -50,7 +55,9 @@
     <string id="Off">OFF</string>
 
     <string id="AddFriend">ADD FRIEND</string>
-    <string id="UseFriend">SHARE NOW</string>
+    <string id="ViewHeart">VIEW HEART</string>
+    <string id="MyPulse">MY PULSE</string>
+    <string id="SharingOn">SHARING</string>
     <string id="RemoveFriend">REMOVE</string>
     <string id="RemoveTitle">REMOVE?</string>
     <string id="RemoveForGood">REMOVE</string>

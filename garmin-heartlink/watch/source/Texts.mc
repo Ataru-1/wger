@@ -18,6 +18,15 @@ module Texts {
         return name.length() > 0 ? name : get(Rez.Strings.Friend);
     }
 
+    //! With the name while that fits into the lowest line
+    function felt(name as String) as String {
+        return Lang.format(get(Rez.Strings.Felt), [name.length() > 0 && name.length() <= 6 ? name : get(Rez.Strings.Friend)]);
+    }
+
+    function sendingTo(name as String) as String {
+        return Lang.format(get(Rez.Strings.SendingTo), [nameOr(name)]);
+    }
+
     function rate(bpm as Number?) as String {
         return bpm == null ? "--" : bpm.toString();
     }

@@ -14,7 +14,8 @@ import server
 
 ROOM = '0123456789abcdef' * 2
 A, B, C = 'a' * 16, 'b' * 16, 'c' * 16
-BLOB_A, BLOB_B = 'ab' * 160, 'cd' * 160
+BLOB_A, BLOB_B = 'ab+' * 35 + 'ab=', 'c/D' * 35 + 'cd='
+BLOB_C = 'E' * 107 + '='
 
 
 class Clock:
@@ -48,67 +49,81 @@ class HttpCase(unittest.TestCase):
         return status, json.loads(data)
 
     def sync(self, device_id, blob=BLOB_A, room=ROOM):
-        return self.post({'room': room, 'id': device_id, 'blob': blob})
+        status, data = self.post({'id': device_id, 'mail': [room + blob]})
+        return status, data['mail'][0] if status == 200 else data
 
     def test_exchanges_latest_blob(self):
         """Each watch gets the other's latest blob unchanged, never its own."""
-        self.assertEqual(self.sync(A), (200, {'friend': None}))
-        self.assertEqual(self.sync(B, BLOB_B)[1]['friend'], {'id': A, 'age': 0, 'blob': BLOB_A})
+        self.assertEqual(self.sync(A), (200, None))
+        self.assertEqual(self.sync(B, BLOB_B), (200, A + '00' + BLOB_A))
         self.clock.now += 3
-        self.assertEqual(self.sync(A)[1]['friend'], {'id': B, 'age': 3, 'blob': BLOB_B})
-        self.sync(B, 'ef' * 160)
-        self.assertEqual(self.sync(A)[1]['friend'], {'id': B, 'age': 0, 'blob': 'ef' * 160})
+        self.assertEqual(self.sync(A), (200, B + '03' + BLOB_B))
+        self.sync(B, BLOB_C)
+        self.assertEqual(self.sync(A), (200, B + '00' + BLOB_C))
+
+    def test_several_rooms_in_one_request(self):
+        """The answers come in the order of the rooms, each only from its own room."""
+        rooms = [f'{number:032x}' for number in range(4)]
+        self.sync(B, BLOB_B, rooms[2])
+        self.sync(C, BLOB_C, rooms[0])
+        body = {'id': A, 'mail': [room + BLOB_A for room in rooms]}
+        answer = [C + '00' + BLOB_C, None, B + '00' + BLOB_B, None]
+        self.assertEqual(self.post(body), (200, {'mail': answer}))
+        self.assertEqual(self.sync(C, BLOB_C, rooms[1]), (200, A + '00' + BLOB_A))
 
     def test_third_device_refused_until_slot_expires(self):
         """A reinstalled watch (new id) can join once the old id has expired."""
         self.sync(A)
         self.sync(B)
-        self.assertEqual(self.sync(C)[0], 409)
+        self.assertEqual(self.sync(C), (200, 'full'))
         self.clock.now += server.DEVICE_TTL - 1
         self.sync(A)
-        self.assertEqual(self.sync(C)[0], 409)
+        self.assertEqual(self.sync(C), (200, 'full'))
         self.clock.now += 2
-        self.assertEqual(self.sync(C), (200, {'friend': {'id': A, 'age': 2, 'blob': BLOB_A}}))
+        self.assertEqual(self.sync(C), (200, A + '02' + BLOB_A))
 
     def test_only_the_latest_blob_is_kept(self):
         """Nothing piles up while the watches talk, nothing is left after they leave."""
         self.sync(A)
         self.sync(A, BLOB_B)
         devices = self.relay.rooms[ROOM]
-        self.assertEqual(vars(devices[A]).keys(), {'bucket', 'seen', 'blob'})
+        self.assertEqual(vars(devices[A]).keys(), {'seen', 'blob'})
         self.assertEqual(devices[A].blob, BLOB_B)
         self.clock.now += server.DEVICE_TTL + 1
         self.relay.sweep()
-        self.assertEqual(self.relay.rooms, {})
+        self.assertEqual((self.relay.rooms, self.relay.watches), ({}, {}))
 
     def test_rooms_are_separate(self):
         self.sync(A)
-        self.assertEqual(self.sync(B, room=ROOM[::-1]), (200, {'friend': None}))
+        self.assertEqual(self.sync(B, room=ROOM[::-1]), (200, None))
 
     def test_bad_input(self):
         """Every other shape is refused, plain text above all, and stores nothing."""
-        good = {'room': ROOM, 'id': A, 'blob': BLOB_A}
+        good = {'id': A, 'mail': [ROOM + BLOB_A]}
         cases = [
             [],
             None,
             'text',
             {},
-            {'room': ROOM, 'id': A},
+            {'id': A},
+            {'room': ROOM, 'id': A, 'blob': 'ab' * 160},
             {'code': 'k7m2p9xw4tq8rb5nh3cd', 'id': A, 'name': 'Ana', 'hr': 80},
             {**good, 'hr': 80},
             {**good, 'name': 'Ana'},
-            {**good, 'tap': {'id': 1, 'hr': 80, 'beats': [800]}},
-            {**good, 'room': ROOM[1:]},
-            {**good, 'room': ROOM + '\n'},
-            {**good, 'room': 'k7m2p9xw4tq8rb5nh3cd'},
             {**good, 'id': 'NO SPACES!'},
             {**good, 'id': 1234567890123456},
-            {**good, 'blob': None},
-            {**good, 'blob': BLOB_A[2:]},
-            {**good, 'blob': BLOB_A + '00'},
-            {**good, 'blob': BLOB_A.upper()},
-            {**good, 'blob': 'g' * 320},
-            {**good, 'blob': [80]},
+            {**good, 'mail': ROOM + BLOB_A},
+            {**good, 'mail': []},
+            {**good, 'mail': [f'{number:032x}' + BLOB_A for number in range(5)]},
+            {**good, 'mail': [ROOM + BLOB_A, ROOM + BLOB_B]},
+            {**good, 'mail': [ROOM + BLOB_A, None]},
+            {**good, 'mail': [ROOM[1:] + BLOB_A]},
+            {**good, 'mail': [ROOM.upper() + BLOB_A]},
+            {**good, 'mail': [ROOM + BLOB_A + '\n']},
+            {**good, 'mail': [ROOM + BLOB_A[4:]]},
+            {**good, 'mail': [ROOM + '-' * 108]},
+            {**good, 'mail': [ROOM + 'A' * 108]},
+            {**good, 'mail': [[80]]},
         ]
         for case in cases:
             with self.subTest(case=case):
@@ -139,14 +154,17 @@ class HttpCase(unittest.TestCase):
 
     def test_room_limit(self):
         for number in range(server.MAX_ROOMS):
-            self.relay.sync({'room': f'{number:032x}', 'id': A, 'blob': BLOB_A})
+            self.relay.rooms[f'{number:032x}'] = {B: server.Device()}
+            self.relay.rooms[f'{number:032x}'][B].seen = self.clock.now
         self.assertEqual(self.sync(A)[0], 503)
+        self.assertEqual(self.sync(A, room='0' * 32)[0], 200)
+        self.assertEqual(len(self.relay.rooms), server.MAX_ROOMS)
 
     def test_nothing_is_logged(self):
         output = io.StringIO()
         with contextlib.redirect_stderr(output), contextlib.redirect_stdout(output):
             self.sync(A)
-            self.post({'room': 'bad'})
+            self.post({'mail': 'bad'})
         self.assertEqual(output.getvalue(), '')
 
     def test_page_gives_no_code(self):

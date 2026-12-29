@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Watch, world, type, openPairing, friendRate, paired, bothDirect } = require('./helpers');
+const { Watch, world, type, openPairing, friendRate, linkTo, paired, bothDirect } = require('./helpers');
 
 const SECONDS = 1000;
 const MINUTES = 60 * SECONDS;
@@ -16,9 +16,9 @@ test('recorded packets are worthless', async () => {
     const recording = w.air.filter((x) => x.from === a && x.type === 72).map((x) => x.packet);
     assert.ok(recording.length > 50);
     const replay = (watch) => recording.filter((p) => {
-        watch.model.link._direct.heardAt = null;
-        watch.model.link._direct.onPacket(p);
-        return watch.model.link._direct.heardAt !== null;
+        linkTo(watch).heardAt = null;
+        linkTo(watch).onPacket(p);
+        return linkTo(watch).heardAt !== null;
     }).length;
     assert.equal(replay(b), 0, 'in the same session');
     assert.equal(replay(a), 0, 'sent back to where it came from');
@@ -38,7 +38,7 @@ test('changed packets are refused, and nothing readable is on the air', async ()
     await w.until(bothDirect(a, b), 2 * MINUTES);
     a.stop();
     const packet = w.air.filter((x) => x.from === a && x.type === 72 && x.packet[0] < 128).pop().packet;
-    const direct = b.model.link._direct;
+    const direct = linkTo(b);
     for (let bit = 0; bit < 64; bit++) {
         const changed = packet.map((x, i) => (i === bit >> 3 ? x ^ (1 << (bit & 7)) : x));
         direct.heardAt = null;
@@ -54,13 +54,13 @@ test('the counter runs out: a new key, no interruption', async () => {
     const w = world(65);
     const [a, b] = await paired(w);
     await w.until(bothDirect(a, b), 2 * MINUTES);
-    const session = a.model.link._direct._session;
-    const first = session._salt;
-    session._counter = 0x7FFF - 5;
-    b.model.link._direct._session._peer.last = 0x7FFF - 6;
+    const { sender } = a.model.link._direct;
+    const first = sender.salt;
+    sender.counter = 0x7FFF - 5;
+    linkTo(b).direct._peer.last = 0x7FFF - 6;
     await w.run(15 * SECONDS);
-    assert.notEqual(session._salt, first);
-    assert.ok(session._counter < 100);
+    assert.notEqual(sender.salt, first);
+    assert.ok(sender.counter < 100);
     assert.equal(friendRate(b), 71);
     assert.equal(friendRate(a), 92);
 });
@@ -105,7 +105,7 @@ test('without the last yes nothing is saved, and leaving frees the radio', async
 test('a device between the two watches cannot make the codes equal', () => {
     const { G } = new Watch(world(80));
     const { $ } = require('./watch');
-    const make = (shows) => $.create(G.PairExchange, [shows]);
+    const make = (shows) => $.create(G.PairExchange, [shows, 5]);
     const talk = (x, y) => { for (let i = 0; i < 80; i++) { y.onPacket(x.nextPacket()); x.onPacket(y.nextPacket()); } };
     const [a, b, evilToA, evilToB] = [make(true), make(false), make(false), make(true)];
     talk(a, evilToA);
@@ -121,4 +121,27 @@ test('a device between the two watches cannot make the codes equal', () => {
     liar._nonce = make(true)._nonce;
     talk(liar, honest);
     assert.equal(honest.state, 4);
+});
+
+test('the radio number goes with the proof: nobody can change it on the way', () => {
+    const { G } = new Watch(world(81));
+    const { $ } = require('./watch');
+    for (const isChanged of [false, true]) {
+        const [a, b] = [$.create(G.PairExchange, [true, 1234]), $.create(G.PairExchange, [false, 5678])];
+        for (let i = 0; i < 80; i++) { b.onPacket(a.nextPacket()); a.onPacket(b.nextPacket()); }
+        assert.ok(b.enter(a.code));
+        for (let i = 0; i < 10; i++) {
+            const packet = b.nextPacket();
+            // Bytes 14 and 15 of the message are the number
+            if (isChanged && packet[0] === 0x42) packet[2] ^= 1;
+            a.onPacket(packet);
+        }
+        assert.equal(a.state, isChanged ? 1 : 2);
+        if (!isChanged) {
+            assert.equal(a.friendNumber, 5678);
+            a.accept();
+            for (let i = 0; i < 10; i++) b.onPacket(a.nextPacket());
+            assert.equal(b.friendNumber, 1234);
+        }
+    }
 });

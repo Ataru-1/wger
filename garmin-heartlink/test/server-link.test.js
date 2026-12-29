@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Watch, Relay, DIRECT, PHONE, URL, world, route, friendRate, countPlays, paired, bothDirect } = require('./helpers');
+const { Watch, Relay, DIRECT, PHONE, URL, world, route, friendRate, linkTo, nameOf, countPlays, paired, bothDirect } = require('./helpers');
 
 const SECONDS = 1000;
 const MINUTES = 60 * SECONDS;
@@ -16,10 +16,10 @@ test('no ANT at all: shared code and phone', async (t) => {
     const b = new Watch(w, { ant: false, properties: { ...properties, myName: 'Bo' } }).start();
     b.hr = 88;
     assert.ok(await w.until(() => route(a) === PHONE && friendRate(a) === 88, MINUTES));
-    assert.equal(a.model.link.friendName, 'Bo');
+    assert.ok(await w.until(() => nameOf(a) === 'Bo', 10 * SECONDS));
     const plays = countPlays(b);
     a.tapHeart();
-    assert.ok(await w.until(() => a.status() === 'FRIEND FELT IT', 20 * SECONDS));
+    assert.ok(await w.until(() => a.status() === 'Bo FELT IT', 20 * SECONDS));
     await w.run(MINUTES);
     assert.equal(plays.length, 1);
     a.phone = false;
@@ -52,7 +52,7 @@ test('from near to far and back: taps once, no gap in the friend rate', async (t
     assert.equal(plays.length, taps);
     const stored = JSON.parse(a.storage.get('friends'))[0];
     assert.ok(relay.seen.every((body) => !JSON.stringify(body).includes(stored.root) && !JSON.stringify(body).includes(stored.serverRoot)), 'the server never gets a key');
-    assert.ok(relay.seen.some((body) => body.room === stored.room));
+    assert.ok(relay.seen.some((body) => body.mail.some((x) => x.startsWith(stored.room))));
 });
 
 test('radio that delivers late: the same tap by both routes plays once', async (t) => {
@@ -63,12 +63,12 @@ test('radio that delivers late: the same tap by both routes plays once', async (
     const [a, b] = await paired(w, { url: URL });
     await w.until(bothDirect(a, b), 2 * MINUTES);
     const plays = countPlays(b);
-    const direct = b.model.link._direct;
-    const onPacket = direct._session.open;
+    const { direct } = linkTo(b);
+    const { open } = direct;
     // Taps get through by radio only 10 seconds late
     let hold = 0;
-    direct._session.open = function (p) {
-        const m = onPacket.call(this, p);
+    direct.open = function (p) {
+        const m = open.call(this, p);
         if (m !== null && m >> 22 === 1) { hold = hold || w.time; if (w.time - hold < 10000) return null; }
         return m;
     };

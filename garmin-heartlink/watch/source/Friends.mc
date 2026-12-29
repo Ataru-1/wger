@@ -1,4 +1,5 @@
 import Toybox.Application;
+import Toybox.Cryptography;
 import Toybox.Lang;
 
 class Friend {
@@ -7,6 +8,8 @@ class Friend {
     var root as ByteArray; // radio key
     var room as String;    // name of our room on the server, the only one of these it gets
     var serverRoot as ByteArray; // key for messages through the server
+    var number as Number = 0;    // where the friend's watch transmits, 0 = not known yet
+    var isPaused as Boolean = false; // this friend does not get my pulse
 
     function initialize(friendId as String, friendName as String, radioRoot as ByteArray, serverRoom as String, serverKey as ByteArray) {
         id = friendId;
@@ -21,24 +24,36 @@ class Friend {
 module Friends {
     const MAX = 8;
     const LIST = "friends";
-    const ACTIVE = "activeFriend";
-    //! The friend from the long shared code in the settings, if there is one. Not in the list.
+    const VIEWED = "activeFriend";
+    const NUMBER = "radioNumber";
+    //! The friend from the long shared code in the settings, if there is one
     const CODE_ID = "code";
+    const CODE_FRIEND = "codeFriend";
 
     function load() as Array<Friend> {
         var result = [] as Array<Friend>;
         var stored = Application.Storage.getValue(LIST);
         if (stored instanceof Array) {
             for (var i = 0; i < stored.size(); i++) {
-                var item = stored[i] as Dictionary<String, String>;
-                result.add(new Friend(item["id"] as String, item["name"] as String,
+                var item = stored[i] as Dictionary<String, String or Number or Boolean>;
+                var friend = new Friend(item["id"] as String, item["name"] as String,
                     Keys.fromHex(item["root"] as String), item["room"] as String,
-                    Keys.fromHex(item["serverRoot"] as String)));
+                    Keys.fromHex(item["serverRoot"] as String));
+                friend.number = item["number"] as Number;
+                friend.isPaused = item["paused"] as Boolean;
+                result.add(friend);
             }
         }
         var code = PhoneSettings.read("pairCode");
-        if (PhoneSettings.isCodeValid(code)) {
-            result.add(fromSecret(CODE_ID, Keys.fromCode(code)));
+        if (result.size() < MAX && PhoneSettings.isCodeValid(code)) {
+            var friend = fromSecret(CODE_ID, Keys.fromCode(code));
+            var known = Application.Storage.getValue(CODE_FRIEND);
+            if (known instanceof Dictionary && friend.room.equals(known["room"] as String)) {
+                friend.name = known["name"] as String;
+                friend.number = known["number"] as Number;
+                friend.isPaused = known["paused"] as Boolean;
+            }
+            result.add(friend);
         }
         return result;
     }
@@ -48,17 +63,22 @@ module Friends {
     }
 
     function save(friends as Array<Friend>) as Void {
-        var list = [] as Array<Dictionary<String, String>>;
+        var list = [] as Array<Dictionary<String, String or Number or Boolean>>;
         for (var i = 0; i < friends.size(); i++) {
             var friend = friends[i];
-            if (!friend.id.equals(CODE_ID)) {
-                list.add({
-                    "id" => friend.id,
-                    "name" => friend.name,
-                    "root" => Keys.toHex(friend.root),
-                    "room" => friend.room,
-                    "serverRoot" => Keys.toHex(friend.serverRoot)
-                } as Dictionary<String, String>);
+            var item = {
+                "id" => friend.id,
+                "name" => friend.name,
+                "room" => friend.room,
+                "number" => friend.number,
+                "paused" => friend.isPaused
+            } as Dictionary<String, String or Number or Boolean>;
+            if (friend.id.equals(CODE_ID)) {
+                Application.Storage.setValue(CODE_FRIEND, item as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
+            } else {
+                item.put("root", Keys.toHex(friend.root));
+                item.put("serverRoot", Keys.toHex(friend.serverRoot));
+                list.add(item);
             }
         }
         Application.Storage.setValue(LIST, list as Array<Application.PropertyValueType>);
@@ -68,13 +88,14 @@ module Friends {
         return load().size() >= MAX;
     }
 
-    //! Save a new friend for good and make it the active one
-    function add(secret as ByteArray) as Void {
+    //! Save a new friend for good and view that heart
+    function add(secret as ByteArray, number as Number) as Void {
         var friends = load();
         var friend = fromSecret(Keys.toHex(Keys.derive(secret, 0x12).slice(0, 4)), secret);
+        friend.number = number;
         friends.add(friend);
         save(friends);
-        activate(friend.id);
+        view(friend.id);
     }
 
     //! Forget a friend and the keys. Neither watch can read anything of the other after that.
@@ -87,35 +108,44 @@ module Friends {
             }
         }
         save(kept);
+        Application.Storage.deleteValue(tapKey(id));
     }
 
-    function rename(id as String, name as String) as Void {
+    //! Save the name, number and pause of one friend
+    function update(changed as Friend) as Void {
         var friends = load();
         for (var i = 0; i < friends.size(); i++) {
-            if (friends[i].id.equals(id)) {
-                friends[i].name = name;
+            if (friends[i].id.equals(changed.id)) {
+                friends[i] = changed;
             }
         }
         save(friends);
     }
 
-    function activate(id as String) as Void {
-        Application.Storage.setValue(ACTIVE, id);
+    function view(id as String) as Void {
+        Application.Storage.setValue(VIEWED, id);
     }
 
-    //! The one friend we share with now. Null after that friend was removed: the user has to pick
-    //! the next one, nobody gets a heart rate by accident.
-    function getActive() as Friend? {
-        var friends = load();
-        var id = Application.Storage.getValue(ACTIVE);
-        if (!(id instanceof String)) {
-            return friends.size() > 0 ? friends[0] : null;
+    //! Id of the friend whose heart I see. "" before the first choice.
+    function getViewed() as String {
+        var id = Application.Storage.getValue(VIEWED);
+        return id instanceof String ? id : "";
+    }
+
+    //! Each friend counts my taps separately, or they could see that there are others
+    function tapKey(id as String) as String {
+        return "tap-" + id;
+    }
+
+    //! Where my watch transmits: a random number made on first start
+    function myNumber() as Number {
+        var stored = Application.Storage.getValue(NUMBER);
+        if (stored instanceof Number) {
+            return stored;
         }
-        for (var i = 0; i < friends.size(); i++) {
-            if (friends[i].id.equals(id)) {
-                return friends[i];
-            }
-        }
-        return null;
+        var number = Envelope.numberAt(Cryptography.randomBytes(2), 0, 2);
+        number = number == 0 ? 1 : number; // 0 means "any"
+        Application.Storage.setValue(NUMBER, number);
+        return number;
     }
 }

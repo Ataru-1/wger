@@ -1,6 +1,6 @@
 // Runs the watch app on a simulated watch and prints what it draws, as JSON for preview.py
 'use strict';
-const { Watch, world } = require('../test/helpers');
+const { Watch, world, befriend } = require('../test/helpers');
 
 const { seeded, $ } = require('../test/watch');
 
@@ -13,24 +13,10 @@ function fresh(options = {}) {
     return [w, a];
 }
 
-//! A friend's data as if it had just arrived
-function befriend(a, name, rate, route = 1) {
-    const { link } = a.model;
-    link.friendName = name;
-    link._direct = { isActive: () => route === 1, radio: { stop() {}, failures: 0 }, tick() {}, rate, heardAt: 0, name, tapId: 0, ackId: 0 };
-    link.hasFriend = true;
-    link._friendHr = rate;
-    link._status = 7;
-    link.route = route;
-    Object.defineProperty(link, '_friendAt', { get: () => a.now(), set() {} });
-    link.tick = () => {};
-    link.getStatus = () => (route === 0 ? 0 : 7);
-}
-
-function friends(a, names) {
-    const list = names.map((name, i) => ({ id: `f${i}`, name, root: '00'.repeat(32), serverRoot: '00'.repeat(32), room: `${i}abcdef`.repeat(4) }));
-    a.storage.set('friends', JSON.stringify(list));
-    a.storage.set('activeFriend', '"f0"');
+//! A friend has just sent a pulse
+function receive(a, index, rate) {
+    const from = a.model.link.friends[index];
+    from.pulse = $.create(a.G.Pulse, [from, rate, []]);
 }
 
 function resting(a, value) {
@@ -50,24 +36,30 @@ async function main() {
 
     // Main
     let [w, a] = fresh();
-    befriend(a, 'Sam', 84);
+    befriend(a, [['Sam', 84], ['Alex', 97]]);
     await w.run(3000);
     beat(a, 'myBeat', 0);
     shot('main', 'My pulse', a);
     beat(a, 'myBeat', 2);
     shot('main', 'My heart beats', a);
-    a.model.startEffect(1);
+    a.swipeUp();
+    beat(a, 'myBeat', 0);
+    beat(a, 'friendBeat', 2);
+    shot('main', 'Swipe up: both hearts', a);
+    a.tapHeart();
     await w.run(550);
     beat(a, 'myBeat', 0);
-    a.model.showNotice(a.api().Rez.Strings.Sending);
-    shot('main', 'I send a pulse', a);
-    a.model._notice = null;
-    a.model.play(new $.Dict([['hr', 84]]), a.now());
-    await w.run(550);
     beat(a, 'friendBeat', 0);
-    shot('main', 'My friend sends one', a);
+    shot('main', 'I send a pulse', a);
+    receive(a, 1, 97);
+    await w.run(1500);
+    beat(a, 'pulseBeat', 2);
+    shot('main', 'Another friend sends one', a);
+    a.tap(195, 195);
+    beat(a, 'pulseBeat', 0);
+    shot('main', 'Tap: one back to Alex', a);
     [w, a] = fresh();
-    befriend(a, 'Maximilian', 128, 2);
+    befriend(a, [['Maximilian', 128], ['Alex', 97]]);
     a.hr = 143;
     a.model.startRun();
     await w.run(3000);
@@ -76,6 +68,11 @@ async function main() {
     beat(a, 'myBeat', 2);
     beat(a, 'friendBeat', 0);
     shot('main', 'Running together', a);
+    receive(a, 1, 97);
+    await w.run(1500);
+    a.recording.time = 1936000;
+    beat(a, 'myBeat', 0);
+    shot('main', 'A pulse during a run', a);
     [w, a] = fresh();
     a.hr = null;
     await w.run(200);
@@ -105,10 +102,12 @@ async function main() {
     await w.until(() => enters.state === 3, 1e5);
     shot('friends', 'Done, for good', b);
     [w, a] = fresh();
-    friends(a, ['Sam', 'Maximilian', 'Al & Jo']);
+    befriend(a, [['Sam', 84], ['Maximilian', 132], ['Al & Jo', null], ['Alex', 97, { paused: true }]]);
     a.swipeLeft();
     a.choose('FRIENDS');
-    shot('friends', 'Friend list', a);
+    shot('friends', 'Friends, live', a);
+    a.top().view.focus = 3;
+    shot('friends', 'Alex gets no pulse', a);
     a.choose('Maximilian');
     shot('friends', 'One friend', a);
     a.choose('REMOVE');

@@ -32,15 +32,18 @@ class PairExchange {
     private const KEY_SIZE = 64;
     private const NONCE_SIZE = 16;
     private const FINGERPRINT_SIZE = 21;
-    private const TAG_SIZE = 14;
+    private const TAG_SIZE = 16; // 14 bytes to check, 2 for the radio number
     private const MAX_TRIES = 3;
 
     var state as Number = PairState.TALKING;
     var code as String = "";
     //! False until the other watch has been heard
     var isConnected as Boolean = false;
+    //! Where the other watch transmits from now on
+    var friendNumber as Number = 0;
 
     private var _shows as Boolean;
+    private var _myNumber as Number;
     private var _keyPair as Cryptography.KeyPair;
     private var _publicKey as ByteArray;
     private var _nonce as ByteArray;
@@ -53,8 +56,9 @@ class PairExchange {
     private var _tries as Number = 0;
 
     //! shows: this watch shows the code, the other one is where it is entered
-    function initialize(shows as Boolean) {
+    function initialize(shows as Boolean, myNumber as Number) {
         _shows = shows;
+        _myNumber = myNumber;
         _keyPair = new Cryptography.KeyPair({ :algorithm => Cryptography.KEY_PAIR_ELLIPTIC_CURVE_SECP256R1 });
         _publicKey = _keyPair.getPublicKey().getBytes();
         _nonce = Cryptography.randomBytes(NONCE_SIZE);
@@ -170,7 +174,8 @@ class PairExchange {
                 return;
             }
             agree(key, key, nonce, _publicKey);
-        } else if (Keys.isSame(data, tag(stage))) {
+        } else if (Keys.isSame(data, proof(stage, Envelope.numberAt(data, TAG_SIZE - 2, 2)))) {
+            friendNumber = Envelope.numberAt(data, TAG_SIZE - 2, 2);
             state = stage == CODE_OK ? PairState.ASK : PairState.DONE;
         }
     }
@@ -201,8 +206,15 @@ class PairExchange {
         return ((number & 0x7FFFFFFF) % 1000000).format("%06d");
     }
 
-    private function tag(stage as Number) as ByteArray {
-        return Keys.derive(_secret as ByteArray, stage).slice(0, TAG_SIZE);
+    //! Only the holder of the same secret can make this. The number goes with it unchanged.
+    private function proof(stage as Number, number as Number) as ByteArray {
+        var data = []b;
+        data.addAll(_secret as ByteArray);
+        data.add(stage);
+        Envelope.addNumber(data, number, 2);
+        var result = Keys.sha256(data).slice(0, TAG_SIZE - 2);
+        Envelope.addNumber(result, number, 2);
+        return result;
     }
 
     //! The user has entered the code of the other watch. Returns true if it is right.
@@ -211,7 +223,7 @@ class PairExchange {
             return false;
         }
         if (typed.equals(code)) {
-            say(CODE_OK, tag(CODE_OK));
+            say(CODE_OK, proof(CODE_OK, _myNumber));
             state = PairState.ASK; // now the other user confirms
             return true;
         }
@@ -225,7 +237,7 @@ class PairExchange {
     //! On the watch that shows the code: the user has seen that the friend's watch took it
     function accept() as Void {
         if (_shows && state == PairState.ASK) {
-            say(SAVED, tag(SAVED));
+            say(SAVED, proof(SAVED, _myNumber));
             state = PairState.DONE;
         }
     }
@@ -250,9 +262,9 @@ class Pairing {
     private var _heardAt as Number? = null;
     private var _now as Number;
 
-    function initialize(isShowing as Boolean, now as Number) {
+    function initialize(isShowing as Boolean, myNumber as Number, now as Number) {
         shows = isShowing;
-        exchange = new PairExchange(isShowing);
+        exchange = new PairExchange(isShowing, myNumber);
         _startedAt = now;
         _now = now;
         radio = new Radio(CHANNEL_NUMBER, isShowing ? SHOWS_TYPE : ENTERS_TYPE,

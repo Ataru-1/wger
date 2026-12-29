@@ -14,7 +14,6 @@ test('keys from a shared code', () => {
         const root = G.Keys.radioRoot(secret);
         assert.equal(G.Keys.toHex(root), v.root);
         assert.equal(G.Keys.serverRoom(secret), v.room);
-        assert.equal(G.Keys.channelNumber(root), v.channel);
         assert.equal(G.Keys.toHex(G.Keys.serverRoot(secret)), v.serverRoot);
     }
 });
@@ -34,11 +33,13 @@ test('envelopes for the server', () => {
 
 test('packets', () => {
     for (const v of vectors.packets) {
-        const [sender, receiver] = [v.sender, v.receiver].map((salt) => $.create(G.DirectSession, [hex(v.root), hex(salt)]));
-        receiver.open(sender.hello());
-        sender.open(receiver.hello());
-        sender._counter = v.counter;
+        const [mine, theirs] = [v.sender, v.receiver].map((salt) => $.create(G.DirectSender, [hex(salt)]));
+        const [sender, receiver] = [mine, theirs].map((x) => $.create(G.DirectSession, [hex(v.root), x]));
+        receiver.open(mine.hello());
+        sender.open(theirs.hello());
+        mine.counter = v.counter;
         const packet = sender.seal(v.message);
+        assert.ok(G.DirectMessage.isValid(v.message));
         assert.equal(Buffer.from(packet).toString('hex'), v.packet);
         assert.equal(receiver.open(packet), v.message);
     }

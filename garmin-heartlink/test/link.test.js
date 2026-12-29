@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Watch, DIRECT, world, pair, route, friendRate, countPlays, paired, bothDirect } = require('./helpers');
+const { Watch, DIRECT, world, pair, route, friendRate, linkTo, nameOf, countPlays, paired, bothDirect } = require('./helpers');
 
 const SECONDS = 1000;
 const MINUTES = 60 * SECONDS;
@@ -14,10 +14,10 @@ test('pair, see each other, tap: all without phone', async () => {
         a.phone = b.phone = false;
         assert.ok(await w.until(bothDirect(a, b), 2 * MINUTES), `connected, seed ${seed}`);
         assert.ok(await w.until(() => friendRate(a) === 92 && friendRate(b) === 71, 10 * SECONDS));
-        assert.ok(await w.until(() => a.model.link.friendName === 'Bo' && b.model.link.friendName === 'Ana', 40 * SECONDS), 'names');
+        assert.ok(await w.until(() => nameOf(a) === 'Bo' && nameOf(b) === 'Ana', 40 * SECONDS), 'names');
         const plays = countPlays(b);
         a.tapHeart();
-        assert.ok(await w.until(() => a.status() === 'FRIEND FELT IT', 10 * SECONDS));
+        assert.ok(await w.until(() => a.status() === 'Bo FELT IT', 10 * SECONDS));
         await w.run(20 * SECONDS);
         assert.deepEqual(plays, [71]);
         assert.equal(a.requests + b.requests, 0, 'no web request without a server address');
@@ -27,7 +27,7 @@ test('pair, see each other, tap: all without phone', async () => {
 test('a friend is saved for good, with a restart of either watch', async () => {
     const w = world(20);
     let [a, b] = await paired(w);
-    await w.until(() => a.model.link.friendName === 'Bo', MINUTES);
+    await w.until(() => nameOf(a) === 'Bo', MINUTES);
     a.stop();
     assert.equal(route(a), DIRECT);
     await w.run(20 * SECONDS);
@@ -35,7 +35,7 @@ test('a friend is saved for good, with a restart of either watch', async () => {
     assert.equal(b.status(), 'FRIEND LOST');
     a = new Watch(w, { storage: a.storage, properties: a.properties }).start();
     a.hr = 66;
-    assert.equal(a.model.link.friendName, 'Bo');
+    assert.equal(nameOf(a), 'Bo');
     assert.ok(await w.until(() => friendRate(b) === 66 && friendRate(a) === 92, 3 * MINUTES));
     const plays = countPlays(b);
     a.tapHeart();
@@ -65,12 +65,12 @@ test('both transmit at the same instant: deaf at first, solved by itself', async
     const senders = w.channels.filter((c) => c.transmits && c.config.deviceType === 72);
     assert.equal(senders.length, 2);
     w.channels.forEach((c) => { c.synced = null; c.heard = 0; });
-    a.model.link._direct.heardAt = null;
-    b.model.link._direct.heardAt = null;
+    linkTo(a).heardAt = null;
+    linkTo(b).heardAt = null;
     await w.run(SECONDS); // both are open now
     senders[1].next = senders[0].next;
-    a.model.link._direct.heardAt = null;
-    b.model.link._direct.heardAt = null;
+    linkTo(a).heardAt = null;
+    linkTo(b).heardAt = null;
     await w.run(5 * SECONDS);
     assert.ok(!bothDirect(a, b)(), 'they really are deaf');
     assert.ok(await w.until(bothDirect(a, b), 35 * SECONDS));
@@ -81,7 +81,7 @@ test('out of range and back', async () => {
     const [a, b] = await paired(w);
     await w.until(bothDirect(a, b), 2 * MINUTES);
     w.near = false;
-    await w.run(16 * SECONDS + 5 * MINUTES);
+    await w.run(3 * MINUTES);
     assert.equal(friendRate(a), null);
     a.tapHeart();
     assert.equal(a.status(), 'FRIEND LOST', 'no way to send, and it says so');
@@ -93,7 +93,7 @@ test('remove a friend: the key is gone and sharing stops both ways', async () =>
     const w = world(85);
     const [a, b] = await paired(w);
     await w.until(bothDirect(a, b), 2 * MINUTES);
-    await w.until(() => a.model.link.friendName === 'Bo', MINUTES);
+    await w.until(() => nameOf(a) === 'Bo', MINUTES);
     const { room } = JSON.parse(a.storage.get('friends'))[0];
     a.swipeLeft();
     a.choose('FRIENDS');
@@ -109,35 +109,11 @@ test('remove a friend: the key is gone and sharing stops both ways', async () =>
     assert.equal(w.channels.filter((c) => c.watch === a).length, 0);
 });
 
-test('one friend at a time, and none by accident', async () => {
-    const w = world(90);
-    const [a, b] = await paired(w);
-    await w.until(() => a.model.link.friendName === 'Bo', 2 * MINUTES);
-    const c = new Watch(w, { properties: { myName: 'Cy' } }).start();
-    c.hr = 111;
-    await pair(w, a, c);
-    assert.ok(await w.until(() => friendRate(a) === 111, 3 * MINUTES));
-    await w.run(16 * SECONDS);
-    assert.equal(friendRate(b), null);
-    await w.until(() => a.model.link.friendName === 'Cy', MINUTES);
-    a.swipeLeft();
-    a.choose('FRIENDS');
-    a.choose('Cy');
-    a.choose('REMOVE');
-    a.choose('REMOVE');
-    await w.run(MINUTES);
-    assert.equal(a.status(), 'PICK A FRIEND');
-    assert.equal(friendRate(b), null, 'does not go to the next friend by itself');
-    a.tapHeart();
-    a.choose('Bo');
-    a.choose('SHARE NOW');
-    assert.ok(await w.until(() => friendRate(a) === 92 && friendRate(b) === 71, 3 * MINUTES));
-});
-
 test('a watch without a free ANT channel says so and goes on', async () => {
     const w = world(95);
-    const code = 'k7m2p9xw4tq8rb5nh3cd';
-    const a = new Watch(w, { ant: false, properties: { pairCode: code } }).start();
+    const [c] = await paired(w);
+    c.stop();
+    const a = new Watch(w, { ant: false, storage: c.storage }).start();
     await w.run(MINUTES);
     assert.equal(a.status(), 'NO RADIO');
     const b = new Watch(w, { properties: { pairCode: 'short' } }).start();
