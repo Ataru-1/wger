@@ -55,3 +55,17 @@ test('limits: from the zones, a default without zones, changed and switched off 
     assert.equal(b.model.getLimit(true), 0);
     assert.equal(b.model.getLimit(false), 110);
 });
+
+test('menu: RUN TOGETHER is the first row, starts a run and is not there during one', async () => {
+    const w = world(4);
+    const a = new Watch(w).start();
+    await w.run(3 * SECONDS);
+    a.swipeLeft();
+    assert.equal(a.top().view.items[0].label, 'RUN TOGETHER');
+    a.choose('RUN TOGETHER');
+    assert.equal(a.views.length, 1, 'back on the main screen');
+    assert.ok(a.model.run.isActive());
+    assert.ok(a.recording);
+    a.swipeLeft();
+    assert.ok(!a.top().view.items.some((i) => i.label === 'RUN TOGETHER'));
+});

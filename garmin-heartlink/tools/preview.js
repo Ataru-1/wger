@@ -176,7 +176,7 @@ async function main() {
     [w, a] = fresh();
     a.swipeLeft();
     shot('menus', 'Swipe left', a);
-    a.top().view.focus = 4;
+    a.top().view.focus = 5;
     shot('menus', 'Further down', a);
     a.choose('FEEL');
     shot('menus', 'What to feel', a);
@@ -204,7 +204,7 @@ async function main() {
     asleep(2, 58, 11);
     await w.run(3000);
     a.swipeLeft();
-    a.top().view.focus = 5;
+    a.top().view.focus = 6;
     shot('closed', 'The switch', a);
     a.choose('SHARING');
     shot('closed', 'Explained before it is on', a);

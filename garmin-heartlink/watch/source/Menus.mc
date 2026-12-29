@@ -22,6 +22,9 @@ module Menus {
 
     function openMain(model as HeartModel) as Void {
         var menu = new PixelMenu(Texts.get(Rez.Strings.MenuTitle));
+        if (!model.run.isActive()) {
+            menu.add(:run, Texts.get(Rez.Strings.RunTogether), Pixel.ICON_PLAY);
+        }
         menu.add(:feel, Texts.get(Rez.Strings.FeelTitle), Pixel.ICON_HEART);
         menu.add(:friends, Texts.get(Rez.Strings.FriendsTitle), Pixel.ICON_FRIEND);
         menu.add(:progress, Texts.get(Rez.Strings.ProgressTitle), Pixel.ICON_CHART);
@@ -175,7 +178,10 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as MenuItem) as Void {
         var id = item.getId();
-        if (id == :feel) {
+        if (id == :run) {
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            _model.startRun();
+        } else if (id == :feel) {
             Menus.openFeel(_model);
         } else if (id == :friends) {
             Menus.openFriends(_model, true);
