@@ -28,7 +28,7 @@ test('move reminder: when due, not at night, not in a run', async () => {
     a.dnd = true;
     assert.equal(await count(MINUTES), 0, 'do not disturb');
     a.dnd = false;
-    a.key();
+    a.startRun();
     assert.equal(await count(MINUTES), 0, 'running');
     a.model.run.finish(false);
     assert.equal(await count(MINUTES), 1);

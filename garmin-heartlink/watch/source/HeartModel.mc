@@ -72,6 +72,7 @@ class HeartModel {
     private var _nudgedAt as Number? = null;
     private var _loggedAt as Number? = null;
     private var _mutedUntil as Number;
+    private var _alertUntil as Number; // the end of the last warning
     private var _buzzUntil as Number; // the end of the last short vibration
     private var _sentAt as Number? = null;
     private var _pairedAt as Number? = null;
@@ -99,6 +100,9 @@ class HeartModel {
         myBeat = new BeatEngine();
         friendBeat = new BeatEngine();
         pulseBeat = new BeatEngine();
+        var feel = Settings.getNumber(Settings.HEARTBEAT, Feel.MINE);
+        _feel = feel == Feel.FRIEND || feel == Feel.OFF ? feel : Feel.MINE;
+        Buzz.load();
         _page = Settings.getNumber(Settings.PAGE, Page.ONE);
         _timer = new Timer.Timer();
         _guard = new HeartGuard();
@@ -107,6 +111,7 @@ class HeartModel {
         _checkedAt = now;
         _movedAt = now;
         _mutedUntil = now;
+        _alertUntil = now;
         _buzzUntil = now;
     }
 
@@ -352,6 +357,7 @@ class HeartModel {
         } else if (kind == Alert.HELP || (kind != Alert.NONE && !isBreathing)) {
             alert = kind;
             mute(now, ALERT_MUTE_MS);
+            _alertUntil = now + ALERT_MUTE_MS;
             Buzz.alert();
             lightUp();
         }
@@ -579,6 +585,23 @@ class HeartModel {
             _feelRun = feel;
         } else {
             _feel = feel;
+            Settings.set(Settings.HEARTBEAT, feel);
+        }
+        WatchUi.requestUpdate();
+    }
+
+    //! Vibrate at all. A warning that is sounding goes on.
+    function setBuzzing(isOn as Boolean) as Void {
+        Settings.set(Settings.BUZZING, isOn ? 1 : Settings.OFF);
+        Buzz.isOn = isOn;
+        var now = System.getTimer();
+        if (now - _alertUntil >= 0) {
+            if (isOn) {
+                mute(now, 600);
+                Buzz.hint(); // so this is how it feels
+            } else {
+                Buzz.stop();
+            }
         }
         WatchUi.requestUpdate();
     }
@@ -605,7 +628,8 @@ class HeartModel {
             return Texts.get(Rez.Strings.NoOwnPulse);
         }
         if (!link.sendTap(target, hr, sensor.getRecent())) {
-            return getStatusText();
+            // Not getStatusText(): that may still be saying something else
+            return Texts.get(target == link.viewed ? getStatusId() : Rez.Strings.NotSent);
         }
         _sentAt = System.getTimer();
         return target.isTapWaiting() ? null : Texts.get(Rez.Strings.TapWaits);

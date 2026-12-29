@@ -175,11 +175,23 @@ async function main() {
     // Menus
     [w, a] = fresh();
     a.swipeLeft();
-    shot('menus', 'Swipe left', a);
-    a.top().view.focus = 6;
+    shot('menus', 'Start button or swipe left', a);
+    a.top().view.focus = 7;
     shot('menus', 'Further down', a);
-    a.choose('FEEL');
-    shot('menus', 'What to feel', a);
+    a.top().view.focus = 2;
+    shot('menus', 'Vibration', a);
+    a.choose('HEARTBEAT');
+    shot('menus', 'Whose heartbeat', a);
+    [w, a] = fresh();
+    befriend(a, [['Sam', 84, { color: 0 }]]);
+    await w.run(1000);
+    a.swipeLeft();
+    a.choose('BUZZING');
+    a.top().view.focus = 3;
+    shot('menus', 'One tap: silent', a);
+    a.back();
+    beat(a, 'myBeat', 0);
+    shot('menus', 'Small sign at the top', a);
     [w, a] = fresh();
     a.swipeLeft();
     a.choose('ALERTS');
@@ -187,7 +199,7 @@ async function main() {
     a.choose('RUN LIMIT');
     shot('menus', 'Run limit', a);
     [w, a] = fresh();
-    a.key();
+    a.startRun();
     Object.assign(a.recording, { time: 1934000, distance: $.flt(5230) });
     a.key();
     shot('menus', 'Run paused', a);
@@ -204,7 +216,7 @@ async function main() {
     asleep(2, 58, 11);
     await w.run(3000);
     a.swipeLeft();
-    a.top().view.focus = 7;
+    a.top().view.focus = 8;
     shot('closed', 'The switch', a);
     a.choose('SHARING');
     shot('closed', 'Explained before it is on', a);

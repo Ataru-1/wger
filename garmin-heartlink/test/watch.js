@@ -216,10 +216,21 @@ class Watch {
     }
     tap(x, y) { this.top().delegate.onTap({ getCoordinates: () => [Math.round(x * this.width / 390), Math.round(y * this.width / 390)] }); }
     tapHeart() { this.tap(195, 184); }
-    key() { this.top().delegate.onKey ? this.top().delegate.onKey({ getKey: () => 4 }) : this.top().delegate.onSelect(); }
+    //! The start button, as fast as the test likes
+    press() {
+        const { view, delegate } = this.top();
+        if (view.items) delegate.onSelect(view.items[view.focus || 0]);
+        else if (delegate.onKey) delegate.onKey({ getKey: () => 4 });
+        else delegate.onSelect();
+    }
+    //! The guard against double presses is over
+    wait() { this.G.Press._at = null; }
+    key() { this.wait(); this.press(); }
+    //! The way of a user
+    startRun() { this.key(); this.choose('START RUN'); }
     swipeUp() { return this.top().delegate.onNextPage(); }
     swipeDown() { return this.top().delegate.onPreviousPage(); }
-    swipeLeft() { this.top().delegate.onActionMenu(); }
+    swipeLeft() { this.wait(); this.top().delegate.onActionMenu(); }
     back() { return this.top().delegate.onBack(); }
     //! Choose a menu row by its text
     choose(label) {
@@ -227,6 +238,7 @@ class Watch {
         if (!view.items) throw new Error('no menu is open');
         const item = view.items.find((i) => i.label === label);
         if (!item) throw new Error(`no row ${label} in ${view.items.map((i) => i.label)}`);
+        this.wait();
         delegate.onSelect(item);
     }
     //! What the main screen says in its lowest line

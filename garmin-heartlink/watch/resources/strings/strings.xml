@@ -28,7 +28,6 @@
     <string id="Sending">SENDING</string>
     <string id="Sent">SENT</string>
     <string id="SendingTo">SENDING TO $1$</string>
-    <string id="Felt">$1$ FELT IT</string>
     <string id="GotIt">$1$ GOT IT</string>
     <string id="TapWaits">WAITING: ABOUT 5 MIN</string>
     <string id="MinutesAgo">$1$ MIN AGO</string>
@@ -54,7 +53,7 @@
     <string id="Months">JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC</string>
     <string id="RunSaved">RUN SAVED</string>
     <string id="RunNotSaved">RUN NOT SAVED</string>
-    <string id="FeelTitle">FEEL</string>
+    <string id="FeelTitle">HEARTBEAT</string>
     <string id="FriendsTitle">FRIENDS</string>
     <string id="ProgressTitle">MY HEART</string>
     <string id="BreatheTitle">BREATHE</string>
@@ -70,7 +69,9 @@
 
     <string id="FeelMine">MY PULSE</string>
     <string id="FeelFriend">FRIEND</string>
+    <string id="On">ON</string>
     <string id="Off">OFF</string>
+    <string id="Buzzing">BUZZING</string>
 
     <string id="AddFriend">ADD FRIEND</string>
     <string id="ViewHeart">VIEW HEART</string>

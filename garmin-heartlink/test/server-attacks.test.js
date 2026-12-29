@@ -89,7 +89,7 @@ test('the rhythm of the requests does not show a tap, a run or a missing pulse',
     await w.run(20 * SECONDS);
     a.hr = null;
     await w.run(10 * SECONDS);
-    a.key();
+    a.startRun();
     await w.run(10 * SECONDS);
     const gaps = times.slice(1).map((x, i) => x - times[i]);
     assert.ok(gaps.length > 15);

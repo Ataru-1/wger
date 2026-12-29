@@ -65,7 +65,7 @@ function quick(a, seconds, meters) {
 test('the row is below START RUN, not there during a run, and says NO RUNS YET at first', async () => {
     const [, a] = runner();
     a.swipeLeft();
-    assert.deepEqual(a.top().view.items.slice(0, 3).map((i) => i.label), ['START RUN', 'RUN LOG', 'FEEL']);
+    assert.deepEqual(a.top().view.items.slice(0, 3).map((i) => i.label), ['START RUN', 'RUN LOG', 'HEARTBEAT']);
     a.choose('RUN LOG');
     says(a, 'NO RUNS YET');
     a.key();

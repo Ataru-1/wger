@@ -22,7 +22,7 @@ class MainDelegate extends WatchUi.BehaviorDelegate {
             Menus.openAdd(_model, false);
             return true;
         }
-        if (_model.message != null) {
+        if (_model.message != null && _model.run.isActive()) {
             _model.reply(); // the message on the run screen
             return true;
         }
@@ -33,15 +33,16 @@ class MainDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    //! Start button: the menu, or in a run its pause. Only START RUN in the menu starts one.
     function onKey(event as KeyEvent) as Boolean {
         if (event.getKey() != WatchUi.KEY_ENTER) {
             return false;
         }
-        if (_model.run.isActive()) {
+        if (!_model.run.isActive()) {
+            Menus.openMain(_model);
+        } else if (!Press.isDouble()) {
             _model.run.pause();
             Menus.openRunPause(_model, false);
-        } else {
-            _model.startRun();
         }
         return true;
     }

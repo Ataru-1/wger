@@ -23,7 +23,7 @@ const isMessage = (watch) => watch.top().view instanceof watch.G.MessageView;
 test('in a run: short, on the run screen, and a tap answers the sender', async () => {
     const [w, a, b, c] = await three(6);
     const plays = [countPlays(b), countPlays(c)];
-    a.key();
+    a.startRun();
     b.tapHeart();
     assert.ok(await w.until(() => messageOf(a) === 'Bo', 10 * SECONDS));
     assert.equal(a.views.length, 1);
@@ -45,7 +45,7 @@ test('in a run: short, on the run screen, and a tap answers the sender', async (
 
 test('a high pulse alert goes first, the message waits', async () => {
     const [w, a, b] = await three(7);
-    a.key();
+    a.startRun();
     a.model.setFeel(0);
     a.hr = 185;
     const { AlertView } = a.G;
@@ -123,7 +123,7 @@ test('both hearts: swipe up or down, each with its own beat, remembered', async 
     a.stop();
     const again = new Watch(w, { storage: a.storage, properties: a.properties }).start();
     assert.equal(again.model.getPage(), 1);
-    again.key();
+    again.startRun();
     again.swipeUp();
     assert.equal(again.model.getPage(), 1, 'not in a run');
 });

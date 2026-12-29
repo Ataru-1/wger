@@ -19,7 +19,7 @@ test('no ANT at all: shared code and phone', async (t) => {
     assert.ok(await w.until(() => nameOf(a) === 'Bo', 10 * SECONDS));
     const plays = countPlays(b);
     a.tapHeart();
-    assert.ok(await w.until(() => a.status() === 'Bo FELT IT', 20 * SECONDS));
+    assert.ok(await w.until(() => a.status() === 'Bo GOT IT', 20 * SECONDS));
     await w.run(MINUTES);
     assert.equal(plays.length, 1);
     a.phone = false;

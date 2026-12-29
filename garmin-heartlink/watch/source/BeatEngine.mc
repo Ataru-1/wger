@@ -73,7 +73,7 @@ class BeatEngine {
     //! "Lub-dub" for the beat that has just started. Takes at most 210 ms, or 150 ms for a fast
     //! heart, so it is over before the next beat even at 250 bpm (240 ms). Returns how long it takes.
     function vibrate() as Number {
-        if (!(Attention has :vibrate)) {
+        if (!Buzz.isOn || !(Attention has :vibrate)) {
             return 0;
         }
         if (_interval < 400) {

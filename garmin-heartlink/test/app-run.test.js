@@ -13,7 +13,7 @@ test('run: slow down, then good pace. Other vibration waits.', async () => {
     const w = world(2);
     const a = new Watch(w).start();
     await w.run(3 * SECONDS);
-    a.key();
+    a.startRun();
     a.model.setFeel(0);
     a.hr = 180;
     assert.ok(await w.until(() => alertKind(a) === 1, 40 * SECONDS));

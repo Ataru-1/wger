@@ -227,7 +227,7 @@ class FriendLink {
 
     private function readAck(id as Number) as Void {
         if (_tapBeats != null && id == _tapId) {
-            finishTap(Texts.felt(friend.name));
+            finishTap(Texts.got(friend.name));
         }
     }
 

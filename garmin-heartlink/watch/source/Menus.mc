@@ -1,5 +1,22 @@
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.WatchUi;
+
+//! One press does one thing. The rest of it, or a quick second one, must not choose a row of the
+//! menu that has just opened, or act on the screen behind a menu that has just closed.
+module Press {
+    const GUARD_MS = 700;
+    var _at as Number? = null;
+
+    function mark() as Void {
+        _at = System.getTimer();
+    }
+
+    function isDouble() as Boolean {
+        var at = _at;
+        return at != null && System.getTimer() - at < GUARD_MS;
+    }
+}
 
 //! What each menu contains
 module Menus {
@@ -23,12 +40,17 @@ module Menus {
     }
 
     function openMain(model as HeartModel) as Void {
+        if (Press.isDouble()) {
+            return;
+        }
+        Press.mark();
         var menu = new PixelMenu(Texts.get(Rez.Strings.MenuTitle));
         if (!model.run.isActive()) {
             menu.add(:run, Texts.get(Rez.Strings.StartRun), Pixel.ICON_PLAY);
             menu.add(:log, Texts.get(Rez.Strings.RunLogTitle), Pixel.ICON_LIST);
         }
-        menu.add(:feel, Texts.get(Rez.Strings.FeelTitle), Pixel.ICON_HEART);
+        menu.add(:feel, Texts.get(Rez.Strings.FeelTitle), Pixel.ICON_HEART).value = describeFeel(model.getFeelChoice());
+        menu.add(:buzz, Texts.get(Rez.Strings.Buzzing), Pixel.ICON_BUZZ).value = describeBuzzing();
         menu.add(:friends, Texts.get(Rez.Strings.FriendsTitle), Pixel.ICON_FRIEND);
         menu.add(:progress, Texts.get(Rez.Strings.ProgressTitle), Pixel.ICON_CHART);
         menu.add(:breathe, Texts.get(Rez.Strings.BreatheTitle), Pixel.ICON_BREATH);
@@ -77,10 +99,8 @@ module Menus {
 
     function openFeel(model as HeartModel) as Void {
         var menu = new PixelMenu(Texts.get(Rez.Strings.FeelTitle));
-        var labels = [Rez.Strings.FeelMine, Rez.Strings.FeelFriend, Rez.Strings.Off] as Array<ResourceId>;
-        for (var i = 0; i < labels.size(); i++) {
-            // The rows are in the order of the Feel numbers
-            menu.add(i, Texts.get(labels[i]), null).isChosen = i == model.getFeelChoice();
+        for (var i = 0; i <= Feel.OFF; i++) {
+            menu.add(i, describeFeel(i), null).isChosen = i == model.getFeelChoice();
         }
         replace(menu, new FeelMenuDelegate(model));
     }
@@ -112,6 +132,17 @@ module Menus {
         replace(menu, new FriendMenuDelegate(model, friend));
     }
 
+    function describeFeel(feel as Number) as String {
+        if (feel == Feel.OFF) {
+            return Texts.get(Rez.Strings.Off);
+        }
+        return Texts.get(feel == Feel.FRIEND ? Rez.Strings.FeelFriend : Rez.Strings.FeelMine);
+    }
+
+    function describeBuzzing() as String {
+        return Texts.get(Buzz.isOn ? Rez.Strings.On : Rez.Strings.Off);
+    }
+
     function describeClosed() as String {
         return Texts.get(Closed.isOn() ? Rez.Strings.AlsoClosed : Rez.Strings.OnlyOpen);
     }
@@ -136,6 +167,7 @@ module Menus {
     }
 
     function openRunPause(model as HeartModel, fromMenu as Boolean) as Void {
+        Press.mark();
         var menu = new PixelMenu(Texts.get(Rez.Strings.RunTitle));
         menu.add(:resume, Texts.get(Rez.Strings.RunResume), Pixel.ICON_PLAY);
         var save = menu.add(:save, Texts.get(Rez.Strings.RunSave), Pixel.ICON_CHECK);
@@ -148,6 +180,7 @@ module Menus {
     }
 
     function openDiscard(model as HeartModel) as Void {
+        Press.mark();
         var menu = new PixelMenu(Texts.get(Rez.Strings.DiscardTitle));
         menu.add(:keep, Texts.get(Rez.Strings.Keep), Pixel.ICON_CHECK);
         menu.add(:discard, Texts.get(Rez.Strings.DiscardForGood), Pixel.ICON_ALONE);
@@ -217,14 +250,22 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 
     function onSelect(item as MenuItem) as Void {
+        if (Press.isDouble()) {
+            return;
+        }
         var id = item.getId();
         if (id == :run) {
+            Press.mark();
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
             _model.startRun();
         } else if (id == :log) {
             Menus.openRunLog();
         } else if (id == :feel) {
             Menus.openFeel(_model);
+        } else if (id == :buzz) {
+            _model.setBuzzing(!Buzz.isOn);
+            (item as PixelItem).value = Menus.describeBuzzing();
+            WatchUi.requestUpdate();
         } else if (id == :friends) {
             Menus.openFriends(_model, true);
         } else if (id == :progress) {
@@ -398,11 +439,15 @@ class RunMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 
     function onSelect(item as MenuItem) as Void {
+        if (Press.isDouble()) {
+            return;
+        }
         var choice = item.getId();
         if (choice == :discard) {
             Menus.openDiscard(_model);
             return;
         }
+        Press.mark();
         if (choice == :save) {
             _model.finishRun(true);
         } else {
@@ -427,7 +472,11 @@ class DiscardMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 
     function onSelect(item as MenuItem) as Void {
+        if (Press.isDouble()) {
+            return;
+        }
         if (item.getId() == :discard) {
+            Press.mark();
             _model.finishRun(false);
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else {

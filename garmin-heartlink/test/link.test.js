@@ -17,7 +17,7 @@ test('pair, see each other, tap: all without phone', async () => {
         assert.ok(await w.until(() => nameOf(a) === 'Bo' && nameOf(b) === 'Ana', 40 * SECONDS), 'names');
         const plays = countPlays(b);
         a.tapHeart();
-        assert.ok(await w.until(() => a.status() === 'Bo FELT IT', 10 * SECONDS));
+        assert.ok(await w.until(() => a.status() === 'Bo GOT IT', 10 * SECONDS));
         await w.run(20 * SECONDS);
         assert.deepEqual(plays, [71]);
         assert.equal(a.requests + b.requests, 0, 'no web request without a server address');

@@ -183,11 +183,16 @@ class MainView extends WatchUi.View {
         Pixel.writeAt(dc, left + iconWidth + nameWidth + 3 * cell, cy - 7 * (cell + 1) / 2, cell + 1, rate, old != null ? Palette.OLD : Palette.LIGHT);
     }
 
-    //! How the friend's data gets here: radio waves, a phone, or a cross
+    //! How the friend's data gets here: radio waves, a phone, or a cross. Outside of a run with a
+    //! crossed out watch beside it while buzzing is off.
     private function drawRoute(dc as Dc, cx as Number, cy as Number) as Void {
         var link = _model.link.viewed;
         var route = link != null ? link.route : Route.NONE;
         var cell = Screen.px(dc, 3);
+        if (!Buzz.isOn && !_model.run.isActive()) {
+            Pixel.icon(dc, cx + 8 * cell, cy, Screen.px(dc, 2), Pixel.ICON_MUTED, Palette.MID);
+            cx -= 5 * cell;
+        }
         if (route == Route.DIRECT) {
             Pixel.icon(dc, cx, cy, cell, Pixel.ICON_DIRECT, Palette.BRIGHT);
         } else if (route == Route.PHONE) {

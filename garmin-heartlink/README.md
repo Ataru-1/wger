@@ -4,7 +4,7 @@ A big pixel heart that beats with your pulse, on your watch and on your friend's
 
 ![Main screens](preview-main.png)
 
-- The heart beats and the watch vibrates "lub-dub" in time with your pulse.
+- The heart beats and the watch vibrates "lub-dub" in time with your pulse. You can mute it.
 - Swipe up to see both hearts side by side, each beating at its own speed.
 - Tap the heart and your friend's watch says "SAM SENT YOU A HEART PULSE" and plays your heartbeat
   for 12 seconds. A tap there sends one back.
@@ -61,12 +61,13 @@ with your name, swipe left and choose **MY NAME**.
 
 | Do this | What happens |
 |---|---|
-| Tap a heart | Send your pulse to the friend on the screen. "SAM FELT IT" means it arrived there. |
+| Tap a heart | Send your pulse to the friend on the screen. "SAM GOT IT" means it arrived on Sam's watch. |
 | Swipe up or down | One big heart, or both hearts. The watch remembers your choice. |
-| Tap while a message shows | Send your pulse back to the friend in the message, whoever you are viewing |
+| Tap while a message shows | Send your pulse back to the friend in the message, whoever you are viewing. When the message fills the screen, the start button does the same. In a run the button still pauses. |
 | Back while a message shows | Close it. The heartbeat goes on. |
-| Swipe left, or press and hold | Menu: start run, run log, what you feel, friends, my heart, breathe, alerts, sharing, my name |
-| Start button, or START RUN in the menu | Start a run. Press the button again to pause and see your average pace, then go on, save or delete. |
+| Swipe left, or press and hold | Menu: start run, run log, heartbeat, buzzing, friends, my heart, breathe, alerts, sharing, my name |
+| Start button (top right) | Outside of a run: the same menu. In a run: pause it and see your average pace, then go on, save or delete. |
+| **START RUN** in the menu | Start a run. Nothing else starts one. |
 | Back button or swipe right | Leave the app (not during a run) |
 
 ![Menus](preview-menus.png)
@@ -74,8 +75,18 @@ with your name, swipe left and choose **MY NAME**.
 You are always the red heart. Each friend has an own color with a checkered edge: blue, yellow, purple,
 orange, cyan, pink, white or gray. The watch picks a free one at random when you add the friend, and
 it stays. Only you see these colors, and a friend may have another one on another watch. A green, still
-heart with "--" means there is no current pulse. The app never makes one up. In a run the vibration is off
-until you choose a pulse to feel, but a pulse a friend sends is always felt.
+heart with "--" means there is no current pulse. The app never makes one up.
+
+**Mute the vibration** in the menu. The watch remembers both choices.
+
+- **HEARTBEAT**: which heartbeat you feel, MY PULSE, FRIEND or OFF. Every run starts with OFF, and what you
+  choose during a run is only for that run. A pulse a friend sends still buzzes.
+- **BUZZING**: a tap switches everything off or on again: heartbeat, friends' pulses, hints and
+  breathing. You still see all of it, and a small crossed out watch at the top of the heart screen reminds you.
+  Your friends do not see that you have muted it. One short buzz tells you that it is on again.
+- **The high pulse warnings still buzz with BUZZING OFF**, because they are about your health. Switch them off
+  under **ALERTS**.
+- Notifications while the app is closed belong to the watch. Mute them in the watch's own settings.
 
 **When a friend sends a pulse** the watch taps "ta-ta-ta-taa", shows who it was for 6 seconds and
 plays the heartbeat. This works on every screen of the app, and afterwards you are back where you
@@ -95,7 +106,7 @@ internet, cross = no connection. The app chooses by itself.
 | FRIEND LOST | Nothing heard for 15 seconds |
 | SAM 5 MIN AGO | Sam's app is closed. The dark heart and the gray number are from then, not live. |
 | WAITING: ABOUT 5 MIN | Your heart pulse waits until Sam's watch looks for it, at most 15 minutes |
-| SAM GOT IT | It has arrived on Sam's watch. SAM FELT IT is said only if the app is open there. |
+| SAM GOT IT | It has arrived on Sam's watch. It does not say whether Sam has noticed it. |
 | NO RADIO | The watch gives the app no radio channel. The app keeps trying. |
 | NO PHONE, NO CONNECTION | Only with a server: open Garmin Connect on the phone, check the address |
 | RUN NOT SAVED | The watch refused to save the run, so it is not in the run log either |
@@ -119,6 +130,8 @@ internet, cross = no connection. The app chooses by itself.
   taps may take up to half a minute. If the watch gives the app fewer channels, all friends take turns.
 
 ## Running
+
+Press the start button or swipe left, and choose **START RUN**. The start button then pauses the run.
 
 Time on top, a small pace above each heart, the pulses, and the distance below. If no friend is there,
 your own numbers get large.
@@ -238,7 +251,8 @@ in an encrypted chat. Never upload the file with the code in it, also not to Git
 - You do not feel your friend's heart live, beat for beat. The watch gets the heart rate and plays
   beats at that speed. A tap over the server also brings the last few real beats.
 - Your own heartbeat may run a little behind the real one, and the vibration can disturb the sensor.
-- If you feel nothing, check that vibration is on and Do Not Disturb is off on the watch.
+- If you feel nothing, check that **BUZZING** is ON in the menu, and that vibration is on and Do Not
+  Disturb is off on the watch.
 - Vibrating all the time, the radio and GPS use more battery.
 - All of you need the same version of the app. An older one does not understand a newer one.
 

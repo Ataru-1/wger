@@ -8,6 +8,8 @@ module Settings {
     const REST_LIMIT = "restLimit"; // beats per minute or OFF
     const MOVE = "move";
     const PAGE = "page";
+    const HEARTBEAT = "heartbeat"; // one of Feel
+    const BUZZING = "buzzing";     // OFF or 1
     // Sharing while closed: Closed.SETTING
 
     const OFF = 0;

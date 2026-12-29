@@ -37,7 +37,7 @@ test('buzz, message, heartbeat. A tap answers the sender, not the friend I view.
     const id = linkTo(a, 'Bo')._tapId;
     a.tap(195, 195);
     assert.equal(a.model.replyText, 'SENDING TO Bo');
-    assert.ok(await w.until(() => a.model.replyText === 'Bo FELT IT', 2400));
+    assert.ok(await w.until(() => a.model.replyText === 'Bo GOT IT', 2400));
     await w.run(500);
     a.tap(195, 195);
     assert.equal(linkTo(a, 'Bo')._tapId, id + 1, 'one reply');
