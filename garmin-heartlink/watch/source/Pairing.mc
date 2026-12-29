@@ -187,7 +187,9 @@ class PairExchange {
                 :protocol => Cryptography.KEY_AGREEMENT_ECDH,
                 :privateKey => _keyPair.getPrivateKey()
             });
-            agreement.addKey(Cryptography.createPublicKey(Cryptography.KEY_PAIR_ELLIPTIC_CURVE_SECP256R1, theirKey));
+            // The SDK declares this parameter as HashAlgorithm, but documents and needs KEY_PAIR_*
+            var curve = Cryptography.KEY_PAIR_ELLIPTIC_CURVE_SECP256R1 as Object as Cryptography.HashAlgorithm;
+            agreement.addKey(Cryptography.createPublicKey(curve, theirKey));
             var transcript = Keys.sha256(join(join(showsKey, nonce), entersKey));
             var shared = agreement.generateSecret();
             _secret = Keys.sha256(join(join(Keys.fromText("HeartLink pair 1"), shared), transcript));
