@@ -127,23 +127,10 @@ class PixelItem extends WatchUi.CustomMenuItem {
             right -= Pixel.widthOf("000", cell) + 3 * cell;
         }
         if (second.length() == 0) {
-            writeLeft(dc, left, cy, right - left, label, color);
+            Pixel.writeLeft(dc, left, cy, right - left, label, color);
         } else {
-            writeLeft(dc, left, cy - Screen.px(dc, 12), right - left, label, color);
-            writeLeft(dc, left, cy + Screen.px(dc, 13), right - left, second, Palette.MID);
+            Pixel.writeLeft(dc, left, cy - Screen.px(dc, 12), right - left, label, color);
+            Pixel.writeLeft(dc, left, cy + Screen.px(dc, 13), right - left, second, Palette.MID);
         }
-    }
-
-    private function writeLeft(dc as Dc, left as Number, cy as Number, room as Number, text as String, color as Number) as Void {
-        var cell = Screen.px(dc, 3);
-        var canWrite = Pixel.canWrite(text);
-        while (canWrite && cell > 2 && Pixel.widthOf(text, cell) > room) {
-            cell--;
-        }
-        var width = canWrite ? Pixel.widthOf(text, cell) : dc.getTextWidthInPixels(text, Graphics.FONT_XTINY);
-        if (width > room) {
-            width = room;
-        }
-        Pixel.write(dc, left + width / 2, cy, width, cell, text, color);
     }
 }

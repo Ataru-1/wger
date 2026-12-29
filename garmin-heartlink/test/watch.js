@@ -169,12 +169,15 @@ class Watch {
         }
         if (this.dirty && this.isOpen && time >= this.drawAt) {
             this.drawAt = time + this.world.drawMs;
-            // Letter by letter takes most of the time of a test, so only an explicit draw() does that
+            // Letters and hearts take most of the time of a test. An explicit draw() has them all, a
+            // picture in between never the single letters, and only one in ten the rest.
             this.dirty = false;
-            const { drawBits } = this.G.Pixel;
-            this.G.Pixel.drawBits = () => {};
+            const { HeartArt, Pixel } = this.G;
+            const kept = [HeartArt.draw, Pixel.writeAt, Pixel.icon, Pixel.drawBits];
+            Pixel.drawBits = () => {};
+            if ((this.frames || 0) % 10) HeartArt.draw = Pixel.writeAt = Pixel.icon = () => {};
             this.draw();
-            this.G.Pixel.drawBits = drawBits;
+            [HeartArt.draw, Pixel.writeAt, Pixel.icon, Pixel.drawBits] = kept;
         }
     }
 

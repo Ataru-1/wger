@@ -51,6 +51,53 @@ module Texts {
         return (rounded / 60).toString() + ":" + (rounded % 60).format("%02d");
     }
 
+    //! A stored number, where 0 means that there was none
+    function known(value as Number) as String {
+        return value > 0 ? value.toString() : "--";
+    }
+
+    function duration(seconds as Number) as String {
+        var minutes = seconds / 60;
+        var tail = (seconds % 60).format("%02d");
+        if (minutes < 60) {
+            return minutes.toString() + ":" + tail;
+        }
+        return (minutes / 60).toString() + ":" + (minutes % 60).format("%02d") + ":" + tail;
+    }
+
+    //! For long totals, without seconds
+    function hours(seconds as Number) as String {
+        var minutes = seconds / 60;
+        return minutes < 60 ? minutes.toString() + " MIN" : (minutes / 60).toString() + "H " + (minutes % 60).format("%02d") + "M";
+    }
+
+    function distance(meters as Float?) as String {
+        return meters == null ? "-- " + distanceUnit() : (meters / unitMeters()).format("%.2f") + " " + distanceUnit();
+    }
+
+    function totalDistance(meters as Number) as String {
+        return (meters / unitMeters()).format(meters < 1000000 ? "%.1f" : "%.0f") + " " + distanceUnit();
+    }
+
+    function isDistanceInMiles() as Boolean {
+        return System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
+    }
+
+    function unitMeters() as Float {
+        return isDistanceInMiles() ? 1609.344 : 1000.0;
+    }
+
+    function distanceUnit() as String {
+        return get(isDistanceInMiles() ? Rez.Strings.Miles : Rez.Strings.Km);
+    }
+
+    function daysAgo(days as Number) as String {
+        if (days <= 1) {
+            return get(days == 1 ? Rez.Strings.Yesterday : Rez.Strings.Today);
+        }
+        return Lang.format(get(Rez.Strings.DaysAgo), [days.toString()]);
+    }
+
     function paceUnit() as String {
         return "/" + get(isPaceInMiles() ? Rez.Strings.Miles : Rez.Strings.Km);
     }

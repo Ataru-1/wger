@@ -30,7 +30,7 @@ function resting(a, value) {
 }
 
 async function main() {
-    const sheets = { main: [], friends: [], health: [], menus: [], closed: [] };
+    const sheets = { main: [], friends: [], health: [], menus: [], closed: [], stats: [] };
     const shot = (sheet, caption, a) => sheets[sheet].push({ caption, draws: a.draw() });
     const beat = (a, engine, frame) => { a.model[engine].frame = frame; };
 
@@ -141,6 +141,7 @@ async function main() {
     [w, a] = fresh();
     resting(a, (i) => (i < 28 ? 63 - i / 14 : 58));
     a.swipeLeft();
+    a.choose('MY STATS');
     a.choose('MY HEART');
     shot('health', 'Resting pulse, 6 weeks', a);
     a.moveBar = 2;
@@ -150,6 +151,7 @@ async function main() {
     resting(a, (i) => (i < 33 ? 0 : 60));
     a.storage.set('resting', JSON.stringify(JSON.parse(a.storage.get('resting')).filter((_, i, l) => l[i - (i % 2)] > a.day - 9)));
     a.swipeLeft();
+    a.choose('MY STATS');
     a.choose('MY HEART');
     shot('health', 'After the first days', a);
     [w, a] = fresh();
@@ -176,7 +178,7 @@ async function main() {
     [w, a] = fresh();
     a.swipeLeft();
     shot('menus', 'Swipe left', a);
-    a.top().view.focus = 4;
+    a.top().view.focus = 5;
     shot('menus', 'Further down', a);
     a.choose('FEEL');
     shot('menus', 'What to feel', a);
@@ -204,7 +206,7 @@ async function main() {
     asleep(2, 58, 11);
     await w.run(3000);
     a.swipeLeft();
-    a.top().view.focus = 5;
+    a.top().view.focus = 6;
     shot('closed', 'The switch', a);
     a.choose('SHARING');
     shot('closed', 'Explained before it is on', a);
@@ -226,6 +228,69 @@ async function main() {
         line(215, 'sent you a heart pulse');
     } }, null);
     shot('closed', "Notification (Garmin's look will differ)", a);
+
+    // Statistics. The numbers are examples, stored as the app does it.
+    [w, a] = fresh();
+    befriend(a, [['Sam', 84, { color: 0 }], ['Maximilian', 132, { color: 1 }], ['Mia', 88, { color: 4 }], ['Noor', 76, { color: 5 }], ['Kim', 103, { color: 7 }]]);
+    a.swipeLeft();
+    shot('stats', 'The menu: START RUN first', a);
+    a.choose('START RUN');
+    a.hr = 143;
+    a.speed = 2.7;
+    await w.run(4000);
+    Object.assign(a.recording, { time: 1934000, distance: $.flt(5230) });
+    beat(a, 'myBeat', 2);
+    shot('stats', 'It runs', a);
+    a.swipeLeft();
+    shot('stats', 'The menu during a run', a);
+    a.back();
+    const random = seeded(8);
+    const past = [[4210, []], [5080, ['f0', 128, 385]], [3150, []], [6020, []], [5230, ['f1', 139, 372]], [8100, ['f0', 131, 391]], [2400, []], [5500, []], [7050, ['f0', 133, 380, 'f1', 141, 379]], [10020, []], [4300, []], [5010, ['f2', 137, 366]], [6240, []]]
+        .map(([meters, friends], i) => [a.day - 40 + 3 * i, Math.round((meters * (355 + random() * 40)) / 1000), meters, 138 + (i % 7), 161 + (i % 9), friends]);
+    const sum = (i) => past.reduce((s, run) => s + run[i], 0);
+    a.storage.set('runStats', JSON.stringify([past.length, 6, sum(2), sum(1), 356, past]));
+    a.key();
+    a.choose('SAVE RUN');
+    shot('stats', 'Saved: the results', a);
+    a.key();
+    a.storage.set('tapStats', JSON.stringify([['', 148, 131, 160], ['f0', 64, 60, 71], ['f1', 31, 25, 28], ['f2', 40, 36, 52], ['f3', 9, 8, 6], ['f4', 4, 2, 3]]));
+    a.storage.set('breathStats', JSON.stringify([18, 4980, 17, 1428, 1292]));
+    a.storage.set('alertStats', JSON.stringify([a.day - 20, 3, 0, a.day - 9, 2, 1, a.day - 3, 2, 0, a.day, 1, 1]));
+    a.swipeLeft();
+    a.choose('MY STATS');
+    shot('stats', 'MY STATS', a);
+    a.top().view.focus = 4;
+    shot('stats', 'Further down', a);
+    a.choose('RUNS');
+    shot('stats', 'All runs', a);
+    a.key();
+    shot('stats', 'Tap: the last runs', a);
+    a.top().delegate.onSelect(a.top().view.items[5]);
+    shot('stats', 'A run with two friends', a);
+    a.swipeUp();
+    shot('stats', 'Swipe up: the friends', a);
+    a.back();
+    a.top().delegate.onSelect(a.top().view.items[2]);
+    shot('stats', 'A run with one friend', a);
+    a.back();
+    a.back();
+    a.back();
+    a.choose('PULSES');
+    shot('stats', 'Heart pulses', a);
+    a.swipeUp();
+    shot('stats', 'Friend by friend', a);
+    a.back();
+    a.choose('BREATHE');
+    shot('stats', 'Breathing', a);
+    a.back();
+    a.choose('ALERTS');
+    shot('stats', 'Alerts', a);
+    a.back();
+    a.choose('RESET STATS');
+    shot('stats', 'Reset: asks first', a);
+    a.choose('RESET STATS');
+    a.choose('RUNS');
+    shot('stats', 'Nothing yet', a);
     process.stdout.write(JSON.stringify({ width, sheets }));
 }
 

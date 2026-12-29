@@ -214,7 +214,7 @@ class MainView extends WatchUi.View {
     private function drawRun(dc as Dc) as Void {
         var cx = _width / 2;
         drawRoute(dc, cx, Screen.px(dc, 24));
-        Pixel.write(dc, cx, Screen.px(dc, 58), Screen.px(dc, 240), Screen.px(dc, 5), duration(_model.run.getTimerMs()), Palette.LIGHT);
+        Pixel.write(dc, cx, Screen.px(dc, 58), Screen.px(dc, 240), Screen.px(dc, 5), Texts.duration(_model.run.getTimerMs() / 1000), Palette.LIGHT);
         var friendPace = _model.getFriendPace();
         if (_model.getFriendRate() == null && friendPace == null && _model.message == null) {
             drawAlone(dc, cx);
@@ -232,7 +232,7 @@ class MainView extends WatchUi.View {
         for (var y = Screen.px(dc, 108); y < Screen.px(dc, 268); y += 4 * cell) {
             dc.fillRectangle(cx - cell / 2, y, cell, 2 * cell);
         }
-        Pixel.write(dc, cx, Screen.px(dc, 300), Screen.px(dc, 280), Screen.px(dc, 4), distance(_model.run.getDistance()), Palette.LIGHT);
+        Pixel.write(dc, cx, Screen.px(dc, 300), Screen.px(dc, 280), Screen.px(dc, 4), Texts.distance(_model.run.getDistance()), Palette.LIGHT);
         if (_model.message != null) {
             drawMessage(dc, cx);
         }
@@ -247,7 +247,7 @@ class MainView extends WatchUi.View {
         drawPace(dc, cx, Screen.px(dc, 110), Screen.px(dc, 6), cell, _model.run.getPace());
         HeartArt.draw(dc, Screen.px(dc, 77), cy, cell + (frame > 0 ? 1 : 0), cell + (frame > 1 ? 1 : 0), bpm == null ? Palette.NOBODY : Palette.MINE, false);
         Pixel.write(dc, Screen.px(dc, 228), cy, Screen.px(dc, 210), Screen.px(dc, 12), Texts.rate(bpm), 0xFFFFFF);
-        Pixel.write(dc, cx, Screen.px(dc, 278), Screen.px(dc, 290), Screen.px(dc, 5), distance(_model.run.getDistance()), Palette.LIGHT);
+        Pixel.write(dc, cx, Screen.px(dc, 278), Screen.px(dc, 290), Screen.px(dc, 5), Texts.distance(_model.run.getDistance()), Palette.LIGHT);
     }
 
     //! Minutes and seconds with a smaller unit behind them, on one baseline
@@ -300,24 +300,5 @@ class MainView extends WatchUi.View {
         }
         Pixel.write(dc, cx, Screen.px(dc, 186), Screen.px(dc, 150), cell, Pixel.shorten(name, 8), Palette.BRIGHT);
         Pixel.write(dc, cx, Screen.px(dc, 238), Screen.px(dc, 150), Screen.px(dc, 8), Texts.rate(bpm), 0xFFFFFF);
-    }
-
-    private function duration(ms as Number) as String {
-        var seconds = ms / 1000;
-        var minutes = seconds / 60;
-        var tail = (seconds % 60).format("%02d");
-        if (minutes < 60) {
-            return minutes.toString() + ":" + tail;
-        }
-        return (minutes / 60).toString() + ":" + (minutes % 60).format("%02d") + ":" + tail;
-    }
-
-    private function distance(meters as Float?) as String {
-        var miles = System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
-        var unit = Texts.get(miles ? Rez.Strings.Miles : Rez.Strings.Km);
-        if (meters == null) {
-            return "-- " + unit;
-        }
-        return (meters / (miles ? 1609.344 : 1000.0)).format("%.2f") + " " + unit;
     }
 }

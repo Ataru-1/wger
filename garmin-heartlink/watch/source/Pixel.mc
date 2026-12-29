@@ -46,6 +46,7 @@ module Pixel {
         89 => [17, 17, 10, 4, 4, 4, 4],
         90 => [31, 1, 2, 4, 8, 16, 31],
         32 => [0, 0, 0, 0, 0, 0, 0],
+        43 => [0, 4, 4, 31, 4, 4, 0],
         46 => [0, 0, 0, 0, 0, 12, 12],
         58 => [0, 12, 12, 0, 12, 12, 0],
         45 => [0, 0, 0, 31, 0, 0, 0],
@@ -68,6 +69,7 @@ module Pixel {
     const ICON_PLUS = ["...#...", "...#...", "...#...", "#######", "...#...", "...#...", "...#..."] as Array<String>;
     const ICON_CHECK = ["......#", ".....##", "#...##.", "##.##..", ".###...", "..#....", "......."] as Array<String>;
     const ICON_PLAY = ["##.....", "####...", "######.", "#######", "######.", "####...", "##....."] as Array<String>;
+    const ICON_PAUSE = ["##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##"] as Array<String>;
     const ICON_WARN = ["....#....", "...###...", "...#.#...", "..##.##..", "..##.##..", ".#######.", ".###.###.", "#########"] as Array<String>;
     const ICON_DOWN = ["..###..", "..###..", "..###..", "#######", ".#####.", "..###..", "...#..."] as Array<String>;
     const ICON_CURSOR = ["#...", "##..", "###.", "####", "###.", "##..", "#..."] as Array<String>;
@@ -145,6 +147,20 @@ module Pixel {
         }
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, cy, font, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    //! Like write, but beginning at left
+    function writeLeft(dc as Dc, left as Number, cy as Number, room as Number, text as String, color as Number) as Void {
+        var cell = Screen.px(dc, 3);
+        var isOurs = canWrite(text);
+        while (isOurs && cell > 2 && widthOf(text, cell) > room) {
+            cell--;
+        }
+        var width = isOurs ? widthOf(text, cell) : dc.getTextWidthInPixels(text, Graphics.FONT_XTINY);
+        if (width > room) {
+            width = room;
+        }
+        write(dc, left + width / 2, cy, width, cell, text, color);
     }
 
     //! Large digits with a black outline, readable on a heart of any color

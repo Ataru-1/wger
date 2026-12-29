@@ -63,14 +63,14 @@ test('pause one friend: "--" there, the others notice nothing, and it survives a
     const w = world(3);
     let [a, b, c] = circle(w, { Ana: 71, Bo: 92, Cy: 111 }, [['Ana', 'Bo'], ['Ana', 'Cy']]);
     assert.ok(await w.until(() => friendRate(b) === 71 && friendRate(c) === 71 && friendRate(a) === 92, 2 * MINUTES));
-    assert.equal(toggleSharing(a, 'Bo'), 'NOT SHARING');
+    assert.equal(toggleSharing(a, 'Bo'), 'NOT SHARED');
     await w.run(5 * SECONDS);
     assert.equal(friendRate(b), null);
     assert.equal(b.status(), 'NO PULSE YET', 'looks like a sensor without a reading');
     assert.equal(friendRate(c), 71);
     assert.equal(friendRate(a), 92, 'I still see the friend');
     a.tapHeart();
-    assert.equal(a.status(), 'NOT SHARING');
+    assert.equal(a.status(), 'NOT SHARED');
     const plays = [countPlays(a), countPlays(b)];
     b.tapHeart();
     await w.run(20 * SECONDS);
@@ -78,7 +78,7 @@ test('pause one friend: "--" there, the others notice nothing, and it survives a
     assert.equal(b.status(), 'NO PULSE YET');
     a.swipeLeft();
     a.choose('FRIENDS');
-    assert.deepEqual(a.top().view.items.map((i) => [i.label, i.value]), [['Bo', 'NOT SHARING'], ['Cy', ''], ['ADD FRIEND', '']]);
+    assert.deepEqual(a.top().view.items.map((i) => [i.label, i.value]), [['Bo', 'NOT SHARED'], ['Cy', ''], ['ADD FRIEND', '']]);
     a.back();
 
     a.stop();

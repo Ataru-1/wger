@@ -22,14 +22,50 @@ module Menus {
 
     function openMain(model as HeartModel) as Void {
         var menu = new PixelMenu(Texts.get(Rez.Strings.MenuTitle));
+        if (model.run.isActive()) {
+            menu.add(:pause, Texts.get(Rez.Strings.PauseRun), Pixel.ICON_PAUSE);
+        } else {
+            menu.add(:run, Texts.get(Rez.Strings.StartRun), Pixel.ICON_PLAY);
+        }
         menu.add(:feel, Texts.get(Rez.Strings.FeelTitle), Pixel.ICON_HEART);
         menu.add(:friends, Texts.get(Rez.Strings.FriendsTitle), Pixel.ICON_FRIEND);
-        menu.add(:progress, Texts.get(Rez.Strings.ProgressTitle), Pixel.ICON_CHART);
+        menu.add(:stats, Texts.get(Rez.Strings.StatsTitle), Pixel.ICON_CHART);
         menu.add(:breathe, Texts.get(Rez.Strings.BreatheTitle), Pixel.ICON_BREATH);
         menu.add(:alerts, Texts.get(Rez.Strings.AlertsTitle), Pixel.ICON_BELL);
         menu.add(:closed, Texts.get(Rez.Strings.Sharing), Pixel.ICON_PHONE).value = describeClosed();
         menu.add(:name, Texts.get(Rez.Strings.NameTitle), Pixel.ICON_PLUS);
         open(menu, new MainMenuDelegate(model));
+    }
+
+    function openStats() as Void {
+        var menu = new PixelMenu(Texts.get(Rez.Strings.StatsTitle));
+        menu.add(:runs, Texts.get(Rez.Strings.RunsTitle), Pixel.ICON_PLAY);
+        menu.add(:heart, Texts.get(Rez.Strings.ProgressTitle), Pixel.ICON_CHART);
+        menu.add(:pulses, Texts.get(Rez.Strings.PulsesRow), Pixel.ICON_HEART);
+        menu.add(:breathe, Texts.get(Rez.Strings.BreatheTitle), Pixel.ICON_BREATH);
+        menu.add(:alerts, Texts.get(Rez.Strings.AlertsTitle), Pixel.ICON_BELL);
+        menu.add(:reset, Texts.get(Rez.Strings.ResetStats), Pixel.ICON_ALONE);
+        open(menu, new StatsMenuDelegate());
+    }
+
+    //! Keeping is the first choice
+    function openReset() as Void {
+        var menu = new PixelMenu(Texts.get(Rez.Strings.ResetTitle));
+        menu.add(:keep, Texts.get(Rez.Strings.Keep), Pixel.ICON_CHECK);
+        menu.add(:reset, Texts.get(Rez.Strings.ResetStats), Pixel.ICON_ALONE).value = Texts.get(Rez.Strings.HeartStays);
+        open(menu, new ResetMenuDelegate());
+    }
+
+    //! The last runs, the newest first
+    function openRuns(runs as Array<RunResult>) as Void {
+        var menu = new PixelMenu(Texts.get(Rez.Strings.RecentRuns));
+        var today = HeartLog.today();
+        for (var i = runs.size() - 1; i >= 0; i--) {
+            var run = runs[i];
+            var icon = run.friends.size() > 0 ? Pixel.ICON_FRIEND : Pixel.ICON_PLAY;
+            menu.add(i, Texts.distance(run.meters > 0 ? run.meters.toFloat() : null), icon).value = Texts.daysAgo(today - run.day);
+        }
+        open(menu, new RunsMenuDelegate(runs));
     }
 
     function openFeel(model as HeartModel) as Void {
@@ -175,15 +211,20 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as MenuItem) as Void {
         var id = item.getId();
-        if (id == :feel) {
+        if (id == :run) {
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            _model.startRun();
+        } else if (id == :pause) {
+            _model.run.pause();
+            Menus.openRunPause(_model, true);
+        } else if (id == :feel) {
             Menus.openFeel(_model);
         } else if (id == :friends) {
             Menus.openFriends(_model, true);
-        } else if (id == :progress) {
-            var view = new ProgressView();
-            WatchUi.pushView(view, new ProgressDelegate(view), WatchUi.SLIDE_LEFT);
+        } else if (id == :stats) {
+            Menus.openStats();
         } else if (id == :breathe) {
-            WatchUi.pushView(new BreatheView(_model), new BreatheDelegate(), WatchUi.SLIDE_LEFT);
+            WatchUi.pushView(new BreatheView(_model), new BreatheDelegate(_model), WatchUi.SLIDE_LEFT);
         } else if (id == :alerts) {
             Menus.openAlerts(_model);
         } else if (id == :closed) {
@@ -200,6 +241,67 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
             _model.isTyping = true;
             WatchUi.pushView(new WatchUi.TextPicker(PhoneSettings.myName()), new NameDelegate(_model), WatchUi.SLIDE_LEFT);
         }
+    }
+}
+
+class StatsMenuDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item as MenuItem) as Void {
+        var id = item.getId();
+        if (id == :reset) {
+            Menus.openReset();
+            return;
+        }
+        if (id == :heart) {
+            var heart = new ProgressView();
+            WatchUi.pushView(heart, new ProgressDelegate(heart), WatchUi.SLIDE_LEFT);
+            return;
+        }
+        var view = create(id);
+        WatchUi.pushView(view, new DashDelegate(view), WatchUi.SLIDE_LEFT);
+    }
+
+    private function create(id as Object?) as DashView {
+        if (id == :pulses) {
+            return new PulsesView();
+        }
+        if (id == :breathe) {
+            return new BreathStatsView();
+        }
+        if (id == :alerts) {
+            return new AlertStatsView();
+        }
+        return new RunsView();
+    }
+}
+
+class ResetMenuDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item as MenuItem) as Void {
+        if (item.getId() == :reset) {
+            Stats.reset();
+        }
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+    }
+}
+
+class RunsMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _runs as Array<RunResult>;
+
+    function initialize(runs as Array<RunResult>) {
+        Menu2InputDelegate.initialize();
+        _runs = runs;
+    }
+
+    function onSelect(item as MenuItem) as Void {
+        var view = new RunResultView(_runs[item.getId() as Number], false);
+        WatchUi.pushView(view, new DashDelegate(view), WatchUi.SLIDE_LEFT);
     }
 }
 
@@ -342,7 +444,12 @@ class RunMenuDelegate extends WatchUi.Menu2InputDelegate {
             return;
         }
         if (choice == :save) {
-            _model.run.finish(true);
+            var result = _model.finishRun(true);
+            if (result != null) {
+                var view = new RunResultView(result, true);
+                WatchUi.switchToView(view, new DashDelegate(view), WatchUi.SLIDE_UP);
+                return;
+            }
         } else {
             _model.run.resume();
         }
@@ -366,7 +473,7 @@ class DiscardMenuDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as MenuItem) as Void {
         if (item.getId() == :discard) {
-            _model.run.finish(false);
+            _model.finishRun(false);
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else {
             onBack();

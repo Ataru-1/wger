@@ -75,6 +75,8 @@ class HeartModel {
     private var _buzzUntil as Number; // the end of the last short vibration
     private var _sentAt as Number? = null;
     private var _pairedAt as Number? = null;
+    private var _record as RunRecord? = null;     // of the run that is going on
+    private var _breath as BreathSession? = null; // while the breathing screen is open
 
     //! Set while the friend's and my watch are being paired
     var pairing as Pairing? = null;
@@ -101,6 +103,7 @@ class HeartModel {
         _page = Settings.getNumber(Settings.PAGE, Page.ONE);
         _timer = new Timer.Timer();
         _guard = new HeartGuard();
+        Stats.forgetStrangers(); // the shared code may be a new one
         var now = System.getTimer();
         _checkedAt = now;
         _movedAt = now;
@@ -119,7 +122,9 @@ class HeartModel {
         sensor.stop();
         cancelPairing();
         link.stop();
-        run.finishOnExit();
+        endBreathing();
+        // A run is still open: keep it unless it is too short to matter
+        finishRun(run.getTimerMs() >= 60000);
     }
 
     //! The only timer in the app
@@ -131,6 +136,7 @@ class HeartModel {
         if (now - _checkedAt >= 1000) {
             _checkedAt = now;
             run.tick();
+            record(now, myHr);
             checkHeart(now, myHr);
         }
 
@@ -170,6 +176,38 @@ class HeartModel {
         }
     }
 
+    //! For the statistics, once a second
+    private function record(now as Number, myHr as Number?) as Void {
+        var running = _record;
+        if (running != null) {
+            if (run.isActive() && !run.isPaused()) {
+                running.tick(now, myHr, link.friends);
+            } else {
+                running.pause();
+            }
+        }
+        var breath = _breath;
+        if (isBreathing) {
+            if (breath == null) {
+                breath = new BreathSession();
+                _breath = breath;
+            }
+            breath.tick(now, myHr);
+        } else if (breath != null) {
+            breath.pause(); // a message is on the screen
+        }
+    }
+
+    //! The breathing screen is closed for good
+    function endBreathing() as Void {
+        isBreathing = false;
+        var breath = _breath;
+        _breath = null;
+        if (breath != null) {
+            new BreathStats().add(breath);
+        }
+    }
+
     private function beat(isStart as Boolean, engine as BeatEngine, now as Number) as Void {
         if (isStart && now - _buzzUntil >= 0) {
             _buzzUntil = now + engine.vibrate();
@@ -202,6 +240,7 @@ class HeartModel {
 
     private function tickPulses(now as Number) as Void {
         for (var pulse = link.takePulse(); pulse != null; pulse = link.takePulse()) {
+            TapStats.add(pulse.from.friend.statsId(), TapStats.RECEIVED);
             receive(pulse, now);
         }
         var current = playing;
@@ -334,6 +373,7 @@ class HeartModel {
             showNoticeFor(Texts.get(Rez.Strings.GoodPace), 6000);
         } else if (kind == Alert.HELP || (kind != Alert.NONE && !isBreathing)) {
             alert = kind;
+            AlertStats.add(kind);
             mute(now, ALERT_MUTE_MS);
             Buzz.alert();
             lightUp();
@@ -460,6 +500,7 @@ class HeartModel {
 
     function removeFriend(id as String) as Void {
         Friends.remove(id);
+        Stats.forgetStrangers();
         link.refresh();
     }
 
@@ -589,6 +630,7 @@ class HeartModel {
         if (!link.sendTap(target, hr, sensor.getRecent())) {
             return getStatusText();
         }
+        TapStats.add(target.friend.statsId(), TapStats.SENT);
         _sentAt = System.getTimer();
         return target.isTapWaiting() ? null : Texts.get(Rez.Strings.TapWaits);
     }
@@ -596,10 +638,31 @@ class HeartModel {
     function startRun() as Void {
         if (run.start()) {
             _feelRun = Feel.OFF;
+            _record = new RunRecord();
         } else {
             showNotice(Texts.get(Rez.Strings.RunFailed));
         }
         WatchUi.requestUpdate();
+    }
+
+    //! Returns the result, or null if there is none: deleted, or the watch did not save it
+    function finishRun(save as Boolean) as RunResult? {
+        var running = _record;
+        _record = null;
+        // The watch forgets time and distance when it saves
+        var result = running != null && run.isActive() ? running.finish(run.getTimerMs(), run.getDistance()) : null;
+        var wasActive = run.isActive();
+        if (!run.finish(save)) {
+            if (save && wasActive) {
+                showNotice(Texts.get(Rez.Strings.RunNotSaved));
+            }
+            return null;
+        }
+        if (result != null) {
+            new RunStats().add(result);
+            Stats.forgetStrangers(); // somebody removed during the run
+        }
+        return result;
     }
 
     function showNotice(text as String) as Void {

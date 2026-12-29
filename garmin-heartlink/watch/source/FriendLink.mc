@@ -203,6 +203,7 @@ class FriendLink {
         closed.accept(news, clock);
         if (waited != 0 && closed.tapId == 0) {
             notice = Texts.got(friend.name);
+            TapStats.add(friend.statsId(), TapStats.DELIVERED);
         }
         checkClosed();
     }
@@ -228,6 +229,7 @@ class FriendLink {
     private function readAck(id as Number) as Void {
         if (_tapBeats != null && id == _tapId) {
             finishTap(Texts.felt(friend.name));
+            TapStats.add(friend.statsId(), TapStats.DELIVERED);
         }
     }
 

@@ -211,7 +211,7 @@ async function together(w, url) {
     assert.equal(paceOf(bo, 'Ana'), 370);
     assert.equal(paceOf(cy, 'Ana'), 370);
     assert.equal(paceOf(ana, 'Bo'), null);
-    assert.equal(toggleSharing(ana, 'Cy'), 'NOT SHARING');
+    assert.equal(toggleSharing(ana, 'Cy'), 'NOT SHARED');
     ana.back();
     await w.run(20 * SECONDS);
     assert.equal(paceOf(cy, 'Ana'), null);

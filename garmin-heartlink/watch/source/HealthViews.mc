@@ -232,14 +232,22 @@ class BreatheView extends WatchUi.View {
 }
 
 class BreatheDelegate extends WatchUi.BehaviorDelegate {
-    function initialize() {
+    private var _model as HeartModel;
+
+    function initialize(model as HeartModel) {
         BehaviorDelegate.initialize();
+        _model = model;
     }
 
-    //! Tap or start button. Back does the same by itself.
+    //! Tap or start button
     function onSelect() as Boolean {
+        _model.endBreathing();
         WatchUi.popView(WatchUi.SLIDE_DOWN);
         return true;
+    }
+
+    function onBack() as Boolean {
+        return onSelect();
     }
 }
 
@@ -371,7 +379,7 @@ class AlertDelegate extends WatchUi.BehaviorDelegate {
     function onSelect() as Boolean {
         var offerBreathing = _view.kind == Alert.EASE_OFF || _view.kind == Alert.REST;
         if (offerBreathing) {
-            AlertView.replaceWith(new BreatheView(_model), new BreatheDelegate());
+            AlertView.replaceWith(new BreatheView(_model), new BreatheDelegate(_model));
         } else {
             AlertView.close();
         }
