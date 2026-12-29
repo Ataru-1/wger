@@ -18,8 +18,8 @@ A big pixel heart that beats with your pulse, on your watch and on your friend's
 - See how your resting pulse changes over the weeks, get told when your pulse is too high, and
   breathe slowly with the heart.
 
-**Status: the app has been built with Garmin's SDK 9.3.1 and started in Garmin's simulator, but not
-tried on a real watch yet.** The biggest open question is the direct radio link: Garmin documents
+**Status: the app has been built with Garmin's SDK 9.3.1 and runs on one real Venu 4, but two watches
+have not been tried together yet.** For users there is a [manual](manual/heart-link-manual.pdf). The biggest open question is the direct radio link: Garmin documents
 everything it needs, but nobody has confirmed it between two Venu 4. If it does not work, use the
 phone instead,
 [see below](#far-apart-add-a-server).
