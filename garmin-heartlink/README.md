@@ -19,8 +19,9 @@ A big pixel heart that beats with your pulse, on your watch and on your friend's
   breathe slowly with the heart.
 
 **Status: the app has been built with Garmin's SDK 9.3.1 and started in Garmin's simulator, but not
-tried on a real watch yet.** The run log is newer than that build. The biggest open question is the direct radio link: Garmin documents everything it
-needs, but nobody has confirmed it between two Venu 4. If it does not work, use the phone instead,
+tried on a real watch yet.** The biggest open question is the direct radio link: Garmin documents
+everything it needs, but nobody has confirmed it between two Venu 4. If it does not work, use the
+phone instead,
 [see below](#far-apart-add-a-server).
 
 (The pictures are drawn by the app's own code on a simulated watch. Garmin's own font and the place
