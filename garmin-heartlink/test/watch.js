@@ -20,9 +20,11 @@ class Relay {
         readline.createInterface(this.process.stdout).on('line', (l) => this.waiting.shift()(JSON.parse(l)));
     }
     sync(now, body) {
-        this.seen.push(body);
+        if (body) this.seen.push(body);
         return new Promise((done) => { this.waiting.push(done); this.process.stdin.write(`${JSON.stringify([now, body])}\n`); });
     }
+    //! Everything the server holds in memory, as text
+    async memory() { return this.sync(0, null); }
     stop() { this.process.kill(); }
 }
 
@@ -37,6 +39,7 @@ class World {
         this.air = [];           // every packet ever sent, for the eavesdropper
         this.relay = relay;
         this.online = true;
+        this.answer = null;      // (watch, data) => data: a server that lies
         this.requestMs = 700;
         this.edit = edit;
         this.watches = [];
@@ -242,16 +245,19 @@ class Watch {
         G.Notifications = { showNotification: (title) => { w.notification = title; } };
         G.Communications = {
             HTTP_REQUEST_METHOD_POST: 3, REQUEST_CONTENT_TYPE_JSON: 1, HTTP_RESPONSE_CONTENT_TYPE_JSON: 0, BLE_CONNECTION_UNAVAILABLE: -104,
-            cancelAllRequests: plain,
+            cancelAllRequests: () => { world.jobs.filter((j) => j.watch === w).forEach((j) => { j.cancelled = true; }); },
             makeWebRequest: (url, body, options, done) => {
                 w.requests++;
                 const json = toJson(body);
                 const context = options.opt('context');
-                world.jobs.push({ at: world.time + world.requestMs, run: async () => {
+                const job = { watch: w, at: world.time + world.requestMs, run: async () => {
                     if (!world.online || !world.relay) { done.invoke(w.phone ? 404 : -104, null, context); return; }
-                    const [status, data] = await world.relay.sync(world.time, json);
+                    if (job.cancelled) { done.invoke(-1003, null, context); return; }
+                    let [status, data] = await world.relay.sync(world.time, json);
+                    if (world.answer) data = world.answer(w, data);
                     done.invoke(status, fromJson(data), context);
-                } });
+                } };
+                world.jobs.push(job);
             },
         };
         G.StringUtil = { utf8ArrayToString: (a) => {
@@ -273,12 +279,24 @@ class Watch {
             digest() { return Bytes.from(this.h.digest()); }
         }
         class Cipher extends Base {
-            initialize(o) { this.key = o.opt('key').toBuffer(); if (this.key.length !== 16) throw new Error('key size'); }
-            encrypt(b) {
-                if (b.list.length !== 16) throw new Error('block size');
-                const c = crypto.createCipheriv('aes-128-ecb', this.key, null).setAutoPadding(false);
+            initialize(o) { this.key = o.opt('key').toBuffer();
+                if (this.key.length !== 16) throw new Error('key size');
+                this.cbc = o.opt('mode') === 2;
+                this.iv = this.cbc ? o.opt('iv').toBuffer() : null;
+                if (this.cbc && this.iv.length !== 16) throw new Error('iv size');
+            }
+            run(b, make) {
+                if (this.cbc ? b.list.length % 16 : b.list.length !== 16) throw new Error('block size');
+                const c = make(this.cbc ? 'aes-128-cbc' : 'aes-128-ecb', this.key, this.iv).setAutoPadding(false);
                 return Bytes.from(Buffer.concat([c.update(b.toBuffer()), c.final()]));
             }
+            encrypt(b) { return this.run(b, crypto.createCipheriv); }
+            decrypt(b) { return this.run(b, crypto.createDecipheriv); }
+        }
+        class Hmac extends Base {
+            initialize(o) { this.h = crypto.createHmac('sha256', o.opt('key').toBuffer()); }
+            update(b) { this.h.update(b.toBuffer()); }
+            digest() { return Bytes.from(this.h.digest()); }
         }
         class KeyPair extends Base {
             initialize() { this.ecdh = crypto.createECDH('prime256v1'); this.ecdh.generateKeys(); }
@@ -293,8 +311,8 @@ class Watch {
             }
         }
         return {
-            HASH_SHA256: 1, CIPHER_AES128: 1, MODE_ECB: 1, KEY_PAIR_ELLIPTIC_CURVE_SECP256R1: 1, KEY_AGREEMENT_ECDH: 1,
-            Hash, Cipher, KeyPair, KeyAgreement, randomBytes, createPublicKey: (_, b) => b,
+            HASH_SHA256: 1, CIPHER_AES128: 1, MODE_ECB: 1, MODE_CBC: 2, KEY_PAIR_ELLIPTIC_CURVE_SECP256R1: 1, KEY_AGREEMENT_ECDH: 1,
+            Hash, Cipher, HashBasedMessageAuthenticationCode: Hmac, KeyPair, KeyAgreement, randomBytes, createPublicKey: (_, b) => b,
         };
     }
 

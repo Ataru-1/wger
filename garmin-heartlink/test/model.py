@@ -6,6 +6,7 @@ test_model.py checks the model, vectors.test.js the watch code.
 
 # Standard Library
 import hashlib
+import hmac
 import math
 
 # Third Party
@@ -29,6 +30,37 @@ def radio_root(secret):
 
 def server_room(secret):
     return sha(secret, b'\x11')[:16].hex()
+
+
+def server_root(secret):
+    return sha(secret, b'\x13')
+
+
+def envelope(root, sender_id, iv, mail):
+    """What a watch gives to the server, in hex. mail: dict with the fields in this order."""
+
+    def number(value, size):
+        return value.to_bytes(size, 'big')
+
+    text = b''.join(
+        [
+            b'\x01',
+            bytes.fromhex(mail['salt']),
+            number(mail['counter'], 4),
+            bytes.fromhex(mail['echoSalt']),
+            number(mail['echoCounter'], 4),
+            number(mail['rate'], 1),
+            number(mail['tapId'], 2),
+            number(mail['tapRate'], 1),
+            b''.join(number(beat, 2) for beat in mail['beats']).ljust(24, b'\0'),
+            number(mail['ackId'], 2),
+            mail['name'].encode().ljust(48, b'\0'),
+        ]
+    ).ljust(112, b'\0')
+    encryption = sha(root, b'\x01', sender_id.encode())[:16]
+    check = sha(root, b'\x02', sender_id.encode())
+    sealed = iv + Cipher(algorithms.AES(encryption), modes.CBC(iv)).encryptor().update(text)
+    return (sealed + hmac.digest(check, sealed, 'sha256')).hex()
 
 
 def channel_number(root):

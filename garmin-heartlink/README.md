@@ -9,6 +9,7 @@ A big pixel heart that beats with your pulse, on your watch and on your friend's
 - **Watch to watch by radio, without phone or internet**, when you are near each other. For long
   distance you can add a small server.
 - Run together and see both heart rates. The run is saved to Garmin Connect as a normal activity.
+- What you send to your friend is encrypted from watch to watch. Nobody in between can read it.
 - See how your resting pulse changes over the weeks, get told when your pulse is too high, and
   breathe slowly with the heart.
 
@@ -138,9 +139,13 @@ seconds, more on an iPhone with Garmin Connect in the background.
 The app then uses the direct link when you are near and the server otherwise. Free servers fall
 asleep when unused, so the first connection can take a minute.
 
-**If the watches cannot pair by radio**, also copy the long pair code from the server's page into
-`pairCode` in the same file, the same code for both watches. Treat it like a password: send it
-privately, and do not upload the file afterwards.
+**If you change something in the `server` folder**, the host must install the new version too. App
+and server have to fit together, otherwise the watch shows NO CONNECTION.
+
+**If the watches cannot pair by radio**, both watches need the same long pair code in `pairCode` in
+the same file: 16 to 64 letters, digits, - or _. The encryption is only as strong as this code, so
+do not think one up yourself. Take a password that your iPhone suggests, and send it to your friend
+in an encrypted chat. Never upload the file with the code in it, also not to GitHub.
 
 ## Good to know
 
@@ -152,19 +157,43 @@ privately, and do not upload the file afterwards.
 
 ## Privacy and security
 
-- Your resting pulse, trend, limits and alerts never leave the watch. Your location is never sent.
-- **By radio** go your pulse, taps and name, encrypted. Each friend has an own key, made while
-  pairing (ECDH), and the 6 digit code makes sure that no device sits in between: it would have one
-  try with a chance of 1 in a million. Somebody who listens to the pairing cannot read anything.
-- Packets are encrypted with AES-128 and carry a counter, so old ones cannot be played again. The
-  check tag is only 24 bits, because a packet has 8 bytes: a forged packet has a chance of 1 in
-  16 million. That would take weeks of sending nonstop next to you, for one wrong number.
-- Others nearby can see *that* your watch is sending and recognize it again, and they can jam the
-  radio. Whoever gets hold of your unlocked watch can use it. The design is home-made and nobody
-  has reviewed it, so do not use it for secrets.
-- **By server** go your current pulse, name, a random watch id and a room code. The server can read
-  these. It keeps only the newest values, in memory, for under a minute, and logs nothing. It never
-  gets the radio key. Your web host may keep its own connection logs.
+**Only your friend's watch can read what you send**: your pulse, your name, your taps and their
+rhythm. They are encrypted on your watch and decrypted on your friend's. The app has no ads, no
+statistics and no account, and it writes no logs.
+
+**Over the server** goes one sealed packet every few seconds, always of the same size and in the same
+rhythm, also when there is no pulse, during a run or when you tap. The server, the web host and the
+Garmin Connect app on your phone, which passes it on, cannot open it. A changed, swapped or old
+packet is refused by the watch, also after a restart. The server keeps the last packet of each watch
+in memory, for under a minute, and writes nothing down. What it can still see or do:
+
+- That two watches are talking, when, and from which internet addresses. A packet every 20 seconds
+  instead of every 2 to 3 means that you are near each other.
+- A random number for your watch and one for the two of you. They stay the same, so it can recognize
+  you, but not by name. Your web host may keep its own connection logs.
+- Hold packets back or drop them. Your friend then sees "--". By lying about the time it could show
+  a pulse as current that is up to one minute old, but not an older or a made up one.
+
+**By radio** the packets are encrypted too.
+
+- Each friend has an own key, made while pairing. The 6 digit code makes sure that no device sits in
+  between: it would have one try with a chance of 1 in a million. Somebody who listens to the
+  pairing cannot read anything.
+- A radio packet has only 8 bytes, so its check is shorter: a forged one has a chance of 1 in 16
+  million. That would take weeks of sending nonstop next to you, for one wrong number.
+- Others nearby can see *that* your watch is sending, recognize it again, and jam the radio.
+
+**What goes to Garmin:** a run you save is a normal Garmin activity. Your own pulse, time and route go
+to *your* Garmin account when the watch syncs, as with every run, and who sees them there depends on
+your Garmin privacy settings. Your friend's pulse and name are not in it. Garmin also has your resting
+pulse and so on from the watch itself. The app sends neither these nor your location to anybody.
+
+**What stays on the watch:** the keys, your friends' names, your settings and one resting pulse per
+day. Whoever has your unlocked watch can use the app, and your friend's watch of course shows your
+pulse to whoever looks at it. If you remove a friend, the keys are deleted and nothing more is sent.
+
+The methods are standard ones (AES-128, HMAC-SHA256, ECDH), but how this app puts them together has
+not been reviewed by an expert.
 
 ## For developers
 

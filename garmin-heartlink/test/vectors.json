@@ -4,19 +4,22 @@
    "code": "k7m2p9xw4tq8rb5nh3cd",
    "root": "efddbf6638a29775bae15d9d0ccafb6f2249ad398249fc3b7c94179fcaec4531",
    "room": "0bf20a6edc99990dd6b9fc7eb32b937f",
-   "channel": 1030
+   "channel": 1030,
+   "serverRoot": "5b15fee6228495f155b1eea7d00cc8aa7e005055d8a3c2c6fa85c32d747b0ef3"
   },
   {
    "code": "A-long_shared-Code_123",
    "root": "12293b412dbdb92df20b9620f348b3ba20de2703fc5f19e97655563450dc2a5c",
    "room": "9476b72fce94bf4ac39683d430ef9b0c",
-   "channel": 28764
+   "channel": 28764,
+   "serverRoot": "c6868c5eaa96ee194ec2a94150f14c3a75e29a84afd2700e0778d3ba722e4acf"
   },
   {
    "code": "zzzzzzzzzzabcdef0123456789",
    "root": "fee5d0eb6c6603b397c6ed42c1db9e90d013358a33999bca0c99415f1219765f",
    "room": "46ba601e210ceb0acdeed49a54ab34da",
-   "channel": 2365
+   "channel": 2365,
+   "serverRoot": "3067b80a5b08bbca9321622106ced666f7870255a2536b6a6f278ea1ea566464"
   }
  ],
  "packets": [
@@ -67,6 +70,78 @@
    "counter": 32767,
    "message": 7913471,
    "packet": "7fffc01189c73e7d"
+  }
+ ],
+ "envelopes": [
+  {
+   "root": "7bdb256c9b3e4fbb498146ef7030cbf9537252dcceadd764b6a32fbb09adeae1",
+   "sender": "09c4a99720397535",
+   "iv": "2b878b145c8a42d884cf4cfda72d8e1d",
+   "mail": {
+    "salt": "a6668de7f47e8467",
+    "counter": 16909188,
+    "echoSalt": "e546d53ec8e2a125",
+    "echoCounter": 2147483647,
+    "rate": 250,
+    "tapId": 16383,
+    "tapRate": 143,
+    "beats": [
+     2400,
+     240,
+     2400,
+     240,
+     2400,
+     240,
+     2400,
+     240,
+     2400,
+     240,
+     2400,
+     240
+    ],
+    "ackId": 9999,
+    "name": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+   },
+   "blob": "2b878b145c8a42d884cf4cfda72d8e1df471331c1c82382dddad9cd9807ebbe22c612db3f96d45c9667b8c9a821081dbaee7f16e60664defcae8c6a1fa02519adc4536824bb4f9170ce3570841e8d062d9ba99dfe493862fdb9a35961c36d4db27feaa399de3ebcd1ba38d47a818beee781673933a8c46a0a5174779ebf8b536530d4a4ce8cbe95bf9d9a507422e8dd1b570a04ed9b931dce45e346eb59eb869"
+  },
+  {
+   "root": "5dd92589082d852a7122873ee805add58942167a385286195c679f9c6994e45b",
+   "sender": "8ab1098012070961",
+   "iv": "f37de436ddfdc99d6e75af6547cfb11b",
+   "mail": {
+    "salt": "0000000000000000",
+    "counter": 0,
+    "echoSalt": "ffffffffffffffff",
+    "echoCounter": 0,
+    "rate": 0,
+    "tapId": 0,
+    "tapRate": 0,
+    "beats": [],
+    "ackId": 0,
+    "name": ""
+   },
+   "blob": "f37de436ddfdc99d6e75af6547cfb11b57afc3ef886e4de6aa938723347aba2e002d4c5077e21f1631b38c6a7658cabb2d207e8db0085b7853aff34503794e37d73c5ef01eed05bdd54060832996c99e2e7aed0129983fe8c582ece4f10ee48c40920107de007b6941845f7cd87d8c20255c54b5a5fb828061777e018ccce9361ec36cb586c9b8d0a2dc3ee0679ddf2d1d14abf617b2904fb74559cdb3c19ebb"
+  },
+  {
+   "root": "42072482dc531c2bc3907c9617eb5e5089e40186baa8a57d119e6fb65d00abc3",
+   "sender": "2af38e667f022e87",
+   "iv": "2d49cc15c90b999b772b4fc7a6fd4c91",
+   "mail": {
+    "salt": "a6668de7f47e8467",
+    "counter": 7,
+    "echoSalt": "e546d53ec8e2a125",
+    "echoCounter": 6,
+    "rate": 250,
+    "tapId": 16383,
+    "tapRate": 143,
+    "beats": [
+     801,
+     799
+    ],
+    "ackId": 9999,
+    "name": "Zo\u00eb"
+   },
+   "blob": "2d49cc15c90b999b772b4fc7a6fd4c91bc4f559cbe1998bb6ed74f6c09e3809d15866a65a4c812f9f474ddc7e3b7fb9e4df9c8f8af28ed38ebcade905cc69534846765653c7087870981ad91b82fa372a96108b4886a6474e3c91fc80e2547beb7a4c44a2fdf5639222e0b7a05b04f10e4e81f712e754df9b372cc668d91acbf55efc4fcea6b335e3d34f8864cc85cd7a2d8c04cdb956f61a07cb9340ed0a16f"
   }
  ],
  "trends": [

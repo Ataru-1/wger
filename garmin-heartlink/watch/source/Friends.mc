@@ -5,13 +5,15 @@ class Friend {
     var id as String;
     var name as String;
     var root as ByteArray; // radio key
-    var room as String;    // name of our room on the server
+    var room as String;    // name of our room on the server, the only one of these it gets
+    var serverRoot as ByteArray; // key for messages through the server
 
-    function initialize(friendId as String, friendName as String, radioRoot as ByteArray, serverRoom as String) {
+    function initialize(friendId as String, friendName as String, radioRoot as ByteArray, serverRoom as String, serverKey as ByteArray) {
         id = friendId;
         name = friendName;
         root = radioRoot;
         room = serverRoom;
+        serverRoot = serverKey;
     }
 }
 
@@ -30,7 +32,8 @@ module Friends {
             for (var i = 0; i < stored.size(); i++) {
                 var item = stored[i] as Dictionary<String, String>;
                 result.add(new Friend(item["id"] as String, item["name"] as String,
-                    Keys.fromHex(item["root"] as String), item["room"] as String));
+                    Keys.fromHex(item["root"] as String), item["room"] as String,
+                    Keys.fromHex(item["serverRoot"] as String)));
             }
         }
         var code = PhoneSettings.read("pairCode");
@@ -41,7 +44,7 @@ module Friends {
     }
 
     function fromSecret(id as String, secret as ByteArray) as Friend {
-        return new Friend(id, "", Keys.radioRoot(secret), Keys.serverRoom(secret));
+        return new Friend(id, "", Keys.radioRoot(secret), Keys.serverRoom(secret), Keys.serverRoot(secret));
     }
 
     function save(friends as Array<Friend>) as Void {
@@ -53,7 +56,8 @@ module Friends {
                     "id" => friend.id,
                     "name" => friend.name,
                     "root" => Keys.toHex(friend.root),
-                    "room" => friend.room
+                    "room" => friend.room,
+                    "serverRoot" => Keys.toHex(friend.serverRoot)
                 } as Dictionary<String, String>);
             }
         }

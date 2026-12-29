@@ -54,4 +54,15 @@ function countPlays(watch) {
     return played;
 }
 
-module.exports = { World, Watch, Relay, DIRECT, PHONE, URL, world, type, openPairing, pair, route, friendRate, countPlays };
+async function paired(w, options = {}) {
+    const a = new Watch(w, { properties: { myName: 'Ana', serverUrl: options.url || '' } }).start();
+    const b = new Watch(w, { properties: { myName: 'Bo', serverUrl: options.url || '' } }).start();
+    a.hr = 71;
+    b.hr = 92;
+    await pair(w, a, b);
+    return [a, b];
+}
+
+const bothDirect = (a, b) => () => route(a) === DIRECT && route(b) === DIRECT;
+
+module.exports = { World, Watch, Relay, DIRECT, PHONE, URL, world, type, openPairing, pair, route, friendRate, countPlays, paired, bothDirect };

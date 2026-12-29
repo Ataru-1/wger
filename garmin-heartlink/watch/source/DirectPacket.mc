@@ -71,6 +71,12 @@ module Keys {
         return toHex(derive(secret, 0x11).slice(0, 16));
     }
 
+    //! From the friend secret: what the keys for messages through the server are made of. Stays on
+    //! the watch. (Label 0x12 is the id in the friend list.)
+    function serverRoot(secret as ByteArray) as ByteArray {
+        return derive(secret, 0x13);
+    }
+
     //! The ANT device number both watches use. Never 0, which means "any".
     function channelNumber(root as ByteArray) as Number {
         var hash = derive(root, 1);
@@ -119,6 +125,21 @@ module Keys {
             result.add((hexDigit(chars[i]) << 4) | hexDigit(chars[i + 1]));
         }
         return result;
+    }
+
+    //! Text from outside: null unless it is exactly size bytes in small hex letters
+    function parseHex(text as String, size as Number) as ByteArray? {
+        if (text.length() != 2 * size) {
+            return null;
+        }
+        var chars = text.toUtf8Array();
+        for (var i = 0; i < chars.size(); i++) {
+            var char = chars[i];
+            if (!((char >= 48 && char <= 57) || (char >= 97 && char <= 102))) {
+                return null;
+            }
+        }
+        return fromHex(text);
     }
 
     function hexDigit(char as Number) as Number {

@@ -28,7 +28,7 @@ function befriend(a, name, rate, route = 1) {
 }
 
 function friends(a, names) {
-    const list = names.map((name, i) => ({ id: `f${i}`, name, root: '00'.repeat(32), room: `${i}abcdef`.repeat(4) }));
+    const list = names.map((name, i) => ({ id: `f${i}`, name, root: '00'.repeat(32), serverRoot: '00'.repeat(32), room: `${i}abcdef`.repeat(4) }));
     a.storage.set('friends', JSON.stringify(list));
     a.storage.set('activeFriend', '"f0"');
 }

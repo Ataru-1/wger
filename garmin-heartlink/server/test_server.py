@@ -12,8 +12,9 @@ import unittest
 import server
 
 
-CODE = 'k7m2p9xw4tq8rb5nh3cd'
-A, B, C = 'aaaaaaaa11111111', 'bbbbbbbb22222222', 'cccccccc33333333'
+ROOM = '0123456789abcdef' * 2
+A, B, C = 'a' * 16, 'b' * 16, 'c' * 16
+BLOB_A, BLOB_B = 'ab' * 160, 'cd' * 160
 
 
 class Clock:
@@ -24,34 +25,6 @@ class Clock:
         return self.now
 
 
-class FakeWatch:
-    """Follows the same rules as watch/source/Link.mc: resend until answered, play an id once."""
-
-    def __init__(self, post, device_id, name):
-        self.post, self.id, self.name = post, device_id, name
-        self.hr = None
-        self.pending, self.ack = None, None
-        self.played = []
-        self.last = None
-
-    def sync(self, lose_response=False):
-        body = {'code': CODE, 'id': self.id, 'name': self.name}
-        for key, value in (('hr', self.hr), ('ack', self.ack), ('tap', self.pending)):
-            if value is not None:
-                body[key] = value
-        status, data = self.post(body)
-        if lose_response or status != 200:
-            return status
-        self.last = data
-        if self.pending and data['tap'] and data['tap']['id'] == self.pending['id']:
-            self.pending = None
-        pulse = data['pulse']
-        if pulse and pulse['id'] != self.ack:
-            self.played.append(pulse)
-            self.ack = pulse['id']
-        return status
-
-
 class HttpCase(unittest.TestCase):
     def setUp(self):
         self.clock = Clock()
@@ -60,8 +33,6 @@ class HttpCase(unittest.TestCase):
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
-        self.a = FakeWatch(self.post, A, 'Ana')
-        self.b = FakeWatch(self.post, B, 'Ben')
 
     def raw(self, body, path='/v1/sync', method='POST'):
         conn = http.client.HTTPConnection('127.0.0.1', self.httpd.server_port, timeout=5)
@@ -76,141 +47,79 @@ class HttpCase(unittest.TestCase):
         status, data = self.raw(json.dumps(body))
         return status, json.loads(data)
 
-    def test_exchanges_heart_rate_both_ways(self):
-        """Each watch sees the other's latest value, never its own."""
-        self.a.hr, self.b.hr = 141, 88
-        self.a.sync()
-        self.assertIsNone(self.a.last['friend'])
-        self.b.sync()
+    def sync(self, device_id, blob=BLOB_A, room=ROOM):
+        return self.post({'room': room, 'id': device_id, 'blob': blob})
+
+    def test_exchanges_latest_blob(self):
+        """Each watch gets the other's latest blob unchanged, never its own."""
+        self.assertEqual(self.sync(A), (200, {'friend': None}))
+        self.assertEqual(self.sync(B, BLOB_B)[1]['friend'], {'id': A, 'age': 0, 'blob': BLOB_A})
         self.clock.now += 3
-        self.a.sync()
-        self.assertEqual(self.b.last['friend'], {'name': 'Ana', 'hr': 141, 'age': 0})
-        self.assertEqual(self.a.last['friend'], {'name': 'Ben', 'hr': 88, 'age': 3})
-
-    def test_missing_heart_rate_replaces_old_value(self):
-        """A watch taken off the wrist reports no heart rate, not the previous one."""
-        self.a.hr = 90
-        self.a.sync()
-        self.a.hr = None
-        self.a.sync()
-        self.b.sync()
-        self.assertIsNone(self.b.last['friend']['hr'])
-
-    def test_tap_delivered_once_and_not_echoed(self):
-        """The friend gets the tap with its rhythm once; the sender never does."""
-        self.a.sync()
-        self.b.sync()
-        self.a.pending = {'id': 7, 'hr': 72, 'beats': [820, 840, 835]}
-        self.a.sync()
-        self.assertEqual(self.a.last['tap'], {'id': 7, 'state': 'queued'})
-        for _ in range(4):
-            self.b.sync()
-            self.a.sync()
-        self.assertEqual(self.b.played, [{'id': 7, 'hr': 72, 'beats': [820, 840, 835]}])
-        self.assertIsNone(self.b.last['pulse'])
-        self.assertEqual(self.a.played, [])
-        self.assertEqual(self.a.last['tap'], {'id': 7, 'state': 'felt'})
-
-    def test_lost_responses_neither_lose_nor_repeat_a_tap(self):
-        """Lost answers on either side still give exactly one playback."""
-        self.a.sync()
-        self.b.sync()
-        self.a.pending = {'id': 9, 'hr': 72}
-        self.a.sync(lose_response=True)
-        self.b.sync(lose_response=True)
-        self.b.sync()
-        self.b.sync()
-        self.a.sync()  # still has the tap pending and sends it again
-        self.assertEqual(self.a.last['tap'], {'id': 9, 'state': 'felt'})
-        self.b.sync()
-        self.assertEqual([p['id'] for p in self.b.played], [9])
-
-    def test_tap_without_friend_is_reported(self):
-        """A tap into an empty room is not kept for whoever joins later."""
-        self.a.pending = {'id': 3, 'hr': 72}
-        self.a.sync()
-        self.assertEqual(self.a.last['tap']['state'], 'nofriend')
-        self.b.sync()
-        self.assertEqual(self.b.played, [])
-
-    def test_undelivered_tap_expires(self):
-        """The friend does not get an old tap, and the sender learns it was missed."""
-        self.a.sync()
-        self.b.sync()
-        self.a.pending = {'id': 4, 'hr': 72}
-        self.a.sync()
-        self.clock.now += server.PULSE_TTL + 1
-        self.b.sync()
-        self.a.sync()
-        self.assertEqual(self.b.played, [])
-        self.assertEqual(self.a.last['tap']['state'], 'missed')
+        self.assertEqual(self.sync(A)[1]['friend'], {'id': B, 'age': 3, 'blob': BLOB_B})
+        self.sync(B, 'ef' * 160)
+        self.assertEqual(self.sync(A)[1]['friend'], {'id': B, 'age': 0, 'blob': 'ef' * 160})
 
     def test_third_device_refused_until_slot_expires(self):
         """A reinstalled watch (new id) can join once the old id has expired."""
-        self.a.sync()
-        self.b.sync()
-        c = FakeWatch(self.post, C, 'Cat')
-        self.assertEqual(c.sync(), 409)
+        self.sync(A)
+        self.sync(B)
+        self.assertEqual(self.sync(C)[0], 409)
         self.clock.now += server.DEVICE_TTL - 1
-        self.a.sync()
-        self.assertEqual(c.sync(), 409)
+        self.sync(A)
+        self.assertEqual(self.sync(C)[0], 409)
         self.clock.now += 2
-        self.assertEqual(c.sync(), 200)
-        self.assertEqual(c.last['friend']['name'], 'Ana')
+        self.assertEqual(self.sync(C), (200, {'friend': {'id': A, 'age': 2, 'blob': BLOB_A}}))
 
-    def test_sweep_removes_everything(self):
-        """No heart rate stays in memory after both watches leave."""
-        self.a.hr = 100
-        self.a.sync()
-        self.b.sync()
+    def test_only_the_latest_blob_is_kept(self):
+        """Nothing piles up while the watches talk, nothing is left after they leave."""
+        self.sync(A)
+        self.sync(A, BLOB_B)
+        devices = self.relay.rooms[ROOM]
+        self.assertEqual(vars(devices[A]).keys(), {'bucket', 'seen', 'blob'})
+        self.assertEqual(devices[A].blob, BLOB_B)
         self.clock.now += server.DEVICE_TTL + 1
         self.relay.sweep()
         self.assertEqual(self.relay.rooms, {})
 
     def test_rooms_are_separate(self):
-        self.a.sync()
-        status, data = self.post({'code': CODE[::-1], 'id': B})
-        self.assertEqual((status, data['friend']), (200, None))
+        self.sync(A)
+        self.assertEqual(self.sync(B, room=ROOM[::-1]), (200, {'friend': None}))
 
     def test_bad_input(self):
-        """Every malformed field is refused and stores nothing."""
-        good = {'code': CODE, 'id': A}
+        """Every other shape is refused, plain text above all, and stores nothing."""
+        good = {'room': ROOM, 'id': A, 'blob': BLOB_A}
         cases = [
             [],
             None,
             'text',
-            {'id': A},
-            {'code': CODE},
-            {**good, 'code': 'short'},
-            {**good, 'code': 'a' * 20},
-            {**good, 'code': CODE + '\n'},
-            {**good, 'code': 12345678901234567890},
+            {},
+            {'room': ROOM, 'id': A},
+            {'code': 'k7m2p9xw4tq8rb5nh3cd', 'id': A, 'name': 'Ana', 'hr': 80},
+            {**good, 'hr': 80},
+            {**good, 'name': 'Ana'},
+            {**good, 'tap': {'id': 1, 'hr': 80, 'beats': [800]}},
+            {**good, 'room': ROOM[1:]},
+            {**good, 'room': ROOM + '\n'},
+            {**good, 'room': 'k7m2p9xw4tq8rb5nh3cd'},
             {**good, 'id': 'NO SPACES!'},
-            {**good, 'name': 'x' * 13},
-            {**good, 'name': 'a\nb'},
-            {**good, 'hr': '80'},
-            {**good, 'hr': 80.5},
-            {**good, 'hr': True},
-            {**good, 'hr': 24},
-            {**good, 'hr': 251},
-            {**good, 'ack': 0},
-            {**good, 'ack': 2**31},
-            {**good, 'tap': 5},
-            {**good, 'tap': {'id': 1}},
-            {**good, 'tap': {'id': 1, 'hr': 999}},
-            {**good, 'tap': {'id': 1, 'hr': 80, 'beats': 'x'}},
-            {**good, 'tap': {'id': 1, 'hr': 80, 'beats': [800] * 13}},
-            {**good, 'tap': {'id': 1, 'hr': 80, 'beats': [10]}},
+            {**good, 'id': 1234567890123456},
+            {**good, 'blob': None},
+            {**good, 'blob': BLOB_A[2:]},
+            {**good, 'blob': BLOB_A + '00'},
+            {**good, 'blob': BLOB_A.upper()},
+            {**good, 'blob': 'g' * 320},
+            {**good, 'blob': [80]},
         ]
         for case in cases:
             with self.subTest(case=case):
                 self.clock.now += 1
                 self.assertEqual(self.post(case)[0], 400)
         self.assertEqual(self.relay.rooms, {})
+        self.assertEqual(self.post(good)[0], 200)
 
     def test_bad_http(self):
         self.assertEqual(self.raw('{nope')[0], 400)
-        self.assertEqual(self.raw('[' * 1000)[0], 400)
+        self.assertEqual(self.raw('[' * 500)[0], 400)
         self.assertEqual(self.raw(b'\xff\xfe')[0], 400)
         self.assertEqual(self.raw('x' * (server.MAX_BODY + 1))[0], 413)
         self.assertEqual(self.raw('{}', path='/other')[0], 404)
@@ -220,9 +129,9 @@ class HttpCase(unittest.TestCase):
         """Normal polling passes, hammering does not."""
         for _ in range(60):
             self.clock.now += 2
-            self.assertEqual(self.a.sync(), 200)
+            self.assertEqual(self.sync(A)[0], 200)
         self.clock.now += 10
-        statuses = [self.a.sync() for _ in range(15)]
+        statuses = [self.sync(A)[0] for _ in range(15)]
         self.assertEqual(statuses, [200] * 10 + [429] * 5)
         for _ in range(100):
             last = self.post({})[0]
@@ -230,22 +139,21 @@ class HttpCase(unittest.TestCase):
 
     def test_room_limit(self):
         for number in range(server.MAX_ROOMS):
-            self.relay.sync({'code': f'{CODE}{number:04}', 'id': A})
-        self.assertEqual(self.a.sync(), 503)
+            self.relay.sync({'room': f'{number:032x}', 'id': A, 'blob': BLOB_A})
+        self.assertEqual(self.sync(A)[0], 503)
 
     def test_nothing_is_logged(self):
         output = io.StringIO()
         with contextlib.redirect_stderr(output), contextlib.redirect_stdout(output):
-            self.a.hr = 123
-            self.a.sync()
-            self.post({'code': 'bad'})
+            self.sync(A)
+            self.post({'room': 'bad'})
         self.assertEqual(output.getvalue(), '')
 
-    def test_setup_page_suggests_a_valid_code(self):
-        status, text = self.raw(None, path='/', method='GET')
-        self.assertEqual(status, 200)
-        code = next(line.strip() for line in text.decode().splitlines() if line.startswith('    '))
-        self.assertEqual(self.post({'code': code, 'id': A})[0], 200)
+    def test_page_gives_no_code(self):
+        """The server must not know the code of anybody, so it does not suggest one either."""
+        first, second = (self.raw(None, path='/', method='GET') for _ in range(2))
+        self.assertEqual(first[0], 200)
+        self.assertEqual(first, second)
 
 
 if __name__ == '__main__':

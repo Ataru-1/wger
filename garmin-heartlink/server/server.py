@@ -1,35 +1,32 @@
-"""Heart Link relay: passes the latest heart rate and "pulse" taps between two watches.
+"""Heart Link relay: a mailbox where two watches swap sealed messages.
 
-Standard library only. Everything lives in memory and expires within seconds; nothing is
-written to disk or logged. Run exactly one instance (two would not see each other's data).
+The watches encrypt everything (watch/source/Envelope.mc). This server has no key: it sees a room,
+two random device ids and blobs that always have the same size.
+
+Standard library only. Only the latest blob of each watch is kept, in memory, and expires within
+seconds; nothing is written to disk or logged. Run exactly one instance (two would not see each
+other's data).
 Put it behind HTTPS (any free web host does this for you).
 """
 
 # Standard Library
-import hashlib
 import json
 import os
 import re
-import secrets
 import threading
 import time
-from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 DEVICE_TTL = 45  # seconds without a request until a watch loses its slot
-PULSE_TTL = 30  # seconds an undelivered tap is kept
-MAX_BODY = 1024
+MAX_BODY = 512
 MAX_ROOMS = 200
-MIN_BPM, MAX_BPM = 25, 250
-MIN_BEAT_MS, MAX_BEAT_MS = 240, 2400
-MAX_BEATS = 12
-MAX_INT = 2**31 - 1  # watch integers are 32 bit
 
-CODE_RE = re.compile(r'[A-Za-z0-9_-]{16,64}')
-ID_RE = re.compile(r'[a-z0-9]{8,32}')
-# No 0/o/1/l/i: the code may have to be typed by hand
-CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
+FIELDS = {
+    'room': re.compile(r'[0-9a-f]{32}'),
+    'id': re.compile(r'[0-9a-f]{16}'),
+    'blob': re.compile(r'[0-9a-f]{320}'),
+}
 
 
 class ApiError(Exception):
@@ -55,75 +52,28 @@ class Bucket:
         return True
 
 
-class Pulse:
-    def __init__(self, pulse_id, hr, beats, now):
-        self.id, self.hr, self.beats, self.at = pulse_id, hr, beats, now
-        self.state = 'queued'  # queued -> felt | missed; or nofriend
-
-
 class Device:
     def __init__(self, now):
         self.bucket = Bucket(rate=2, burst=10, now=now)
         self.seen = now
-        self.name = ''
-        self.hr = None
-        self.inbox = None  # Pulse waiting for this device
-        self.tap = None  # latest Pulse sent by this device
-        self.tap_ids = deque(maxlen=8)
-
-
-def _int(value, low, high, field):
-    # bool is a subclass of int in Python
-    if type(value) is not int or not low <= value <= high:
-        raise ApiError(400, f'bad {field}')
-    return value
-
-
-def _match(regex, value, field):
-    if not isinstance(value, str) or not regex.fullmatch(value):
-        raise ApiError(400, f'bad {field}')
-    return value
+        self.blob = None
 
 
 def parse(data):
-    """Validate one request body and return only the known fields."""
-    if not isinstance(data, dict):
-        raise ApiError(400, 'bad body')
-    code = _match(CODE_RE, data.get('code'), 'code')
-    if len(set(code)) < 6:
-        raise ApiError(400, 'code too simple')
-    name = data.get('name', '')
-    if not isinstance(name, str) or len(name) > 12 or not (name == '' or name.isprintable()):
-        raise ApiError(400, 'bad name')
-    hr = data.get('hr')
-    ack = data.get('ack')
-    tap = data.get('tap')
-    if tap is not None:
-        if not isinstance(tap, dict):
-            raise ApiError(400, 'bad tap')
-        beats = tap.get('beats', [])
-        if not isinstance(beats, list) or len(beats) > MAX_BEATS:
-            raise ApiError(400, 'bad beats')
-        tap = {
-            'id': _int(tap.get('id'), 1, MAX_INT, 'tap id'),
-            'hr': _int(tap.get('hr'), MIN_BPM, MAX_BPM, 'tap hr'),
-            'beats': [_int(b, MIN_BEAT_MS, MAX_BEAT_MS, 'beats') for b in beats],
-        }
-    return {
-        'code': code,
-        'id': _match(ID_RE, data.get('id'), 'id'),
-        'name': name,
-        'hr': None if hr is None else _int(hr, MIN_BPM, MAX_BPM, 'hr'),
-        'ack': None if ack is None else _int(ack, 1, MAX_INT, 'ack'),
-        'tap': tap,
-    }
+    """Check the shape of one request. Exactly these fields: nothing readable gets in by mistake."""
+    if not isinstance(data, dict) or data.keys() != FIELDS.keys():
+        raise ApiError(400, 'bad fields')
+    for name, regex in FIELDS.items():
+        if not isinstance(data[name], str) or not regex.fullmatch(data[name]):
+            raise ApiError(400, f'bad {name}')
+    return data
 
 
 class Relay:
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self.lock = threading.Lock()
-        self.rooms = {}  # sha256(pair code) -> {device id: Device}
+        self.rooms = {}  # room -> {device id: Device}
         self.bucket = Bucket(rate=20, burst=60, now=clock())
 
     def sweep(self):
@@ -133,12 +83,7 @@ class Relay:
     def _sweep(self, now):
         for key, room in list(self.rooms.items()):
             for device_id, device in list(room.items()):
-                pulse = device.inbox
-                gone = now - device.seen > DEVICE_TTL
-                if pulse and (gone or now - pulse.at > PULSE_TTL):
-                    pulse.state = 'missed'
-                    device.inbox = None
-                if gone:
+                if now - device.seen > DEVICE_TTL:
                     del room[device_id]
             if not room:
                 del self.rooms[key]
@@ -150,53 +95,28 @@ class Relay:
 
     def sync(self, data):
         req = parse(data)
-        key = hashlib.sha256(req['code'].encode()).digest()
         with self.lock:
             now = self.clock()
             self._sweep(now)
-            room = self.rooms.get(key)
+            room = self.rooms.get(req['room'])
             if room is None:
                 if len(self.rooms) >= MAX_ROOMS:
                     raise ApiError(503, 'server full')
-                room = self.rooms[key] = {}
+                room = self.rooms[req['room']] = {}
             me = room.get(req['id'])
             if me is None:
                 if len(room) >= 2:
-                    raise ApiError(409, 'pair code already used by two watches')
+                    raise ApiError(409, 'room already used by two watches')
                 me = room[req['id']] = Device(now)
             if not me.bucket.take(now):
                 raise ApiError(429, 'slow down')
 
-            me.seen, me.name, me.hr = now, req['name'], req['hr']
-            friend = next((d for i, d in room.items() if i != req['id']), None)
-
-            # The watch acknowledges a tap once it plays it. Until then it is offered again, so
-            # a lost response does not lose the tap. The watch skips an id it already played.
-            if me.inbox and req['ack'] == me.inbox.id:
-                me.inbox.state = 'felt'
-                me.inbox = None
-
-            # A retried request carries the same tap id and must not create a second tap
-            tap = req['tap']
-            if tap and tap['id'] not in me.tap_ids:
-                me.tap_ids.append(tap['id'])
-                me.tap = Pulse(tap['id'], tap['hr'], tap['beats'], now)
-                if friend:
-                    friend.inbox = me.tap
-                else:
-                    me.tap.state = 'nofriend'
-
-            return {
-                'friend': friend
-                and {
-                    'name': friend.name,
-                    'hr': friend.hr,
-                    'age': int(now - friend.seen),
-                },
-                'pulse': me.inbox
-                and {'id': me.inbox.id, 'hr': me.inbox.hr, 'beats': me.inbox.beats},
-                'tap': me.tap and {'id': me.tap.id, 'state': me.tap.state},
-            }
+            me.seen, me.blob = now, req['blob']
+            for device_id, friend in room.items():
+                if device_id != req['id'] and friend.blob:
+                    age = int(now - friend.seen)
+                    return {'friend': {'id': device_id, 'age': age, 'blob': friend.blob}}
+            return {'friend': None}
 
 
 def make_handler(relay):
@@ -207,7 +127,7 @@ def make_handler(relay):
         timeout = 10
 
         def log_message(self, *args):
-            """Heart rate is health data: log nothing about requests."""
+            """Who talks to whom and when is private too: log nothing about requests."""
 
         def _reply(self, status, body, content_type):
             self.send_response(status)
@@ -220,14 +140,12 @@ def make_handler(relay):
                 self.wfile.write(body)
 
         def do_GET(self):
-            """Setup help: shows that the server works and suggests a pair code."""
+            """Shows that the server works."""
             if self.path != '/':
                 return self._reply(404, b'not found', 'text/plain')
-            code = ''.join(secrets.choice(CODE_ALPHABET) for _ in range(20))
             text = (
                 'Heart Link relay is running.\n\n'
-                f'A new random pair code you can use on both watches:\n\n    {code}\n\n'
-                'It is not stored here. Reload for another one.\n'
+                'It passes sealed messages between two watches and cannot read them.\n'
             )
             self._reply(200, text.encode(), 'text/plain; charset=utf-8')
 

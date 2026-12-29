@@ -15,7 +15,20 @@ test('keys from a shared code', () => {
         assert.equal(G.Keys.toHex(root), v.root);
         assert.equal(G.Keys.serverRoom(secret), v.room);
         assert.equal(G.Keys.channelNumber(root), v.channel);
-        assert.ok(G.PhoneSettings.isCodeValid(v.room), 'the server accepts the room');
+        assert.equal(G.Keys.toHex(G.Keys.serverRoot(secret)), v.serverRoot);
+    }
+});
+
+test('envelopes for the server', () => {
+    for (const v of vectors.envelopes) {
+        const keys = $.create(G.EnvelopeKeys, [hex(v.root), v.sender]);
+        const mail = G.Envelope.open(keys, v.blob);
+        for (const [name, value] of Object.entries(v.mail)) {
+            const got = name.toLowerCase().endsWith('salt') ? G.Keys.toHex(mail[name]) : mail[name];
+            assert.deepEqual(got, value, name);
+        }
+        G.Cryptography.randomBytes = () => hex(v.iv);
+        assert.equal(G.Envelope.seal(keys, mail), v.blob);
     }
 });
 

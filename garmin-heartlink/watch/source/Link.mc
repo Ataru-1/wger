@@ -24,15 +24,16 @@ module Route {
 }
 
 //! Keeps in touch with the active friend: directly by radio when near, else through the phone and
-//! the relay server, if one is set. To the server goes one request at a time: each one sends my
-//! latest heart rate and brings back the friend's.
+//! the relay server, if one is set. To the server goes one request at a time: each one leaves my
+//! latest sealed message there and brings back the friend's. The server cannot read them.
 class Link {
-    private const POLL_MS = 3000;
-    private const POLL_RUN_MS = 2000;
+    // The same at rest, in a run and after a tap: the rhythm should not tell the server anything
+    private const POLL_MS = 2500;
+    private const MEET_MS = 500;
     private const POLL_DIRECT_MS = 20000; // only keeps our place on the server
     private const MAX_WAIT_MS = 30000;
     private const STALE_MS = 15000;
-    private const TAP_GIVE_UP_MS = 35000; // the server gives up after 30 s and says so
+    private const TAP_GIVE_UP_MS = 35000;
     private const DIRECT_TAP_MS = 4000;
     private const LOST_REQUEST_MS = 90000;
 
@@ -43,6 +44,7 @@ class Link {
 
     private var _friend as Friend? = null;
     private var _direct as DirectLink? = null;
+    private var _session as ServerSession? = null;
     private var _friendHr as Number? = null;
     private var _friendAt as Number = 0;
 
@@ -52,17 +54,19 @@ class Link {
     private var _deviceId as String;
 
     private var _inFlight as Boolean = false;
+    private var _request as Number = 0; // number of the last request. Answers to others are ignored.
+    private var _requestTapId as Number = 0;
     private var _sentAt as Number = 0;
     private var _nextAt as Number = 0;
     private var _errors as Number = 0;
 
     private var _tapId as Number;
     private var _tapRate as Number = 0;
-    private var _tap as Dictionary<String, Object>? = null; // not yet confirmed by the friend
+    private var _tapBeats as Array<Number>? = null; // null: no tap is waiting for the friend
     private var _tapAt as Number = 0;
     private var _sentShown as Boolean = false;
     private var _notice as ResourceId? = null;
-    private var _ack as Number? = null;
+    private var _ackId as Number = 0; // the last tap I got
     private var _pulse as Dictionary? = null;
     private var _played as Array<Number> = [] as Array<Number>; // ids of the friend's last taps
 
@@ -93,6 +97,7 @@ class Link {
     //! Start over with the active friend and the current settings
     function reload() as Void {
         stopDirect();
+        dropRequest();
         _url = PhoneSettings.serverUrl();
         _name = PhoneSettings.myName();
         _errors = 0;
@@ -101,16 +106,18 @@ class Link {
         hasFriend = false;
         route = Route.NONE;
         _friendHr = null;
-        _tap = null;
+        _tapBeats = null;
         _pulse = null;
-        _ack = null;
+        _ackId = 0;
         _played = [] as Array<Number>;
         var friend = Friends.getActive();
         _friend = friend;
+        _session = null;
         friendName = "";
         if (friend != null) {
             friendName = friend.name;
             _direct = new DirectLink(friend.root, _name, _nextAt);
+            _session = new ServerSession(friend.serverRoot, _deviceId);
         } else if (Friends.load().size() > 0) {
             _status = LinkStatus.PICK_FRIEND;
         } else {
@@ -121,8 +128,18 @@ class Link {
     //! Nothing is sent or received until reload(). Pairing needs the radio for itself.
     function pause() as Void {
         stopDirect();
+        dropRequest();
         _friend = null;
+        _session = null;
         hasFriend = false;
+    }
+
+    private function dropRequest() as Void {
+        _request++;
+        if (_inFlight) {
+            _inFlight = false;
+            Communications.cancelAllRequests();
+        }
     }
 
     private function stopDirect() as Void {
@@ -173,13 +190,10 @@ class Link {
         _tapId = _tapId % DirectMessage.MAX_TAP_ID + 1;
         Application.Storage.setValue("tapId", _tapId);
         _tapRate = hr;
-        _tap = { "id" => _tapId, "hr" => hr, "beats" => beats } as Dictionary<String, Object>;
+        _tapBeats = beats;
         _tapAt = System.getTimer();
         _sentShown = false;
         _notice = Rez.Strings.Sending;
-        if (_errors == 0 && !isDirect()) {
-            _nextAt = _tapAt;
-        }
         return true;
     }
 
@@ -197,18 +211,18 @@ class Link {
         return result;
     }
 
-    function tick(now as Number, hr as Number?, running as Boolean) as Void {
-        if (_tap != null && now - _tapAt > TAP_GIVE_UP_MS) {
+    function tick(now as Number, hr as Number?) as Void {
+        if (_tapBeats != null && now - _tapAt > TAP_GIVE_UP_MS) {
             finishTap(Rez.Strings.NotSent);
         }
         var direct = _direct;
         if (direct == null) {
             return; // no friend yet
         }
-        direct.tick(now, hr, _tapRate, _tap != null ? _tapId : 0);
+        direct.tick(now, hr, _tapRate, _tapBeats != null ? _tapId : 0);
         readDirect(direct, now);
         if (hasServer()) {
-            tickServer(now, hr, running);
+            tickServer(now, hr);
         }
         if (isFriendStale()) {
             route = Route.NONE;
@@ -229,9 +243,9 @@ class Link {
         _friendAt = direct.heardAt as Number;
         learnName(direct.name);
         if (direct.tapId != 0) {
-            receivePulse(direct.tapId, { "hr" => direct.tapRate });
+            receivePulse(direct.tapId, direct.tapRate, [] as Array<Number>);
         }
-        if (_tap != null && direct.ackId == _tapId) {
+        if (_tapBeats != null && direct.ackId == _tapId) {
             finishTap(Rez.Strings.Felt);
         }
     }
@@ -248,12 +262,13 @@ class Link {
     }
 
     private function finishTap(notice as ResourceId) as Void {
-        _tap = null;
+        _tapBeats = null;
         _notice = notice;
     }
 
     //! The same tap may arrive by both routes, and several times. Play each id once.
-    private function receivePulse(id as Number, pulse as Dictionary) as Void {
+    private function receivePulse(id as Number, hr as Number, beats as Array<Number>) as Void {
+        _ackId = id;
         if (_played.indexOf(id) >= 0) {
             return;
         }
@@ -261,20 +276,19 @@ class Link {
         if (_played.size() > 8) {
             _played = _played.slice(1, null) as Array<Number>;
         }
-        if (validRate(pulse["hr"]) != null) {
-            _pulse = pulse;
+        if (validRate(hr) != null) {
+            _pulse = { "hr" => hr, "beats" => beats };
         }
     }
 
-    private function tickServer(now as Number, hr as Number?, running as Boolean) as Void {
+    private function tickServer(now as Number, hr as Number?) as Void {
         if (_url.find("https://") != 0) {
             _status = LinkStatus.NO_SERVER;
             return;
         }
         if (_inFlight) {
             if (now - _sentAt > LOST_REQUEST_MS) {
-                _inFlight = false; // the answer never came
-                Communications.cancelAllRequests();
+                dropRequest(); // the answer never came
             }
             return;
         }
@@ -286,59 +300,54 @@ class Link {
             _nextAt = now + POLL_MS;
             return;
         }
-        send(now, hr, running);
+        send(now, hr);
     }
 
-    private function send(now as Number, hr as Number?, running as Boolean) as Void {
+    private function send(now as Number, hr as Number?) as Void {
         var friend = _friend;
-        if (friend == null) {
+        var session = _session;
+        if (friend == null || session == null) {
             return;
         }
-        var body = {
-            "code" => friend.room,
-            "id" => _deviceId,
-            "name" => _name
-        } as Dictionary<Object, Object>;
-        if (hr != null) {
-            body.put("hr", hr);
-        }
-        var ack = _ack;
-        if (ack != null) {
-            body.put("ack", ack);
-        }
-        var tap = _tap;
+        var mail = new Mail();
+        mail.rate = hr == null ? 0 : hr;
+        mail.name = _name;
+        mail.ackId = _ackId;
+        var beats = _tapBeats;
+        _requestTapId = 0;
         // Near each other the radio delivers the tap. If that takes long, use both ways.
-        var tapByRadio = isDirect() && now - _tapAt < DIRECT_TAP_MS;
-        if (tap != null && !tapByRadio) {
-            body.put("tap", tap);
+        if (beats != null && !(isDirect() && now - _tapAt < DIRECT_TAP_MS)) {
+            _requestTapId = _tapId;
+            mail.tapId = _tapId;
+            mail.tapRate = _tapRate;
+            mail.beats = beats;
         }
         _inFlight = true;
+        _request++;
         _sentAt = now;
-        _nextAt = now + (running ? POLL_RUN_MS : POLL_MS);
-        if (isDirect() && tap == null) {
-            _nextAt = now + POLL_DIRECT_MS;
-        }
-        Communications.makeWebRequest(_url + "/v1/sync", body, {
+        _nextAt = now + (isDirect() && beats == null ? POLL_DIRECT_MS : POLL_MS);
+        Communications.makeWebRequest(_url + "/v1/sync", {
+            "room" => friend.room,
+            "id" => _deviceId,
+            "blob" => session.seal(mail, now)
+        }, {
             :method => Communications.HTTP_REQUEST_METHOD_POST,
             :headers => { "Content-Type" => Communications.REQUEST_CONTENT_TYPE_JSON },
             :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON,
-            :context => friend.room
+            :context => _request
         }, method(:onResponse));
     }
 
-    function onResponse(code as Number, data as Null or Dictionary or String, room as Object) as Void {
+    function onResponse(code as Number, data as Null or Dictionary or String, request as Object) as Void {
+        if (!(request instanceof Number) || request != _request) {
+            return; // dropped, perhaps from before another friend was chosen
+        }
         _inFlight = false;
         var now = System.getTimer();
-        var friend = _friend;
-        if (friend == null || !friend.room.equals(room)) {
-            return; // the answer is about a friend who is not active any more
-        }
         if (code == 200 && data instanceof Dictionary) {
             _errors = 0;
             _status = LinkStatus.OK;
             readFriend(data["friend"], now);
-            readTapState(data["tap"]);
-            readPulse(data["pulse"], now);
             return;
         }
         if (_errors < 4) {
@@ -356,67 +365,52 @@ class Link {
     }
 
     private function readFriend(friend as Object?, now as Number) as Void {
-        if (isDirect()) {
-            return; // the radio is quicker
-        }
+        var tapWaits = _tapBeats != null && _requestTapId == _tapId;
         if (!(friend instanceof Dictionary)) {
             if (isFriendStale()) {
                 hasFriend = false;
             }
+            if (tapWaits && !isDirect()) { // else the radio may still deliver it
+                finishTap(Rez.Strings.NoFriend);
+            }
             return;
         }
+        if (tapWaits && !_sentShown) {
+            _sentShown = true;
+            _notice = Rez.Strings.Sent;
+        }
+        var id = friend["id"];
+        var blob = friend["blob"];
         var age = friend["age"];
-        var at = now - ((age instanceof Number) ? age * 1000 : STALE_MS);
-        if (hasFriend && at - _friendAt < 0) {
-            return; // we have just heard something newer by radio
+        var session = _session;
+        if (session == null || !(id instanceof String) || !(blob instanceof String)
+            || !(age instanceof Number) || age < 0) {
+            return;
         }
-        var name = friend["name"];
-        if (name instanceof String) {
-            learnName(name);
+        var mail = session.open(id, blob, now);
+        if (session.isMeeting && !isDirect()) {
+            _nextAt = now + MEET_MS;
         }
-        _friendHr = validRate(friend["hr"]);
+        if (mail == null) {
+            return; // the same as before, or not genuine: what we have gets old and disappears
+        }
+        if (_tapBeats != null && mail.ackId == _tapId) {
+            finishTap(Rez.Strings.Felt);
+        }
+        if (mail.tapId != 0) {
+            receivePulse(mail.tapId, mail.tapRate, mail.beats);
+        }
+        var at = now - (age < STALE_MS / 1000 ? age * 1000 : STALE_MS);
+        if (isDirect() || (hasFriend && at - _friendAt < 0)) {
+            return; // the radio is quicker
+        }
+        learnName(mail.name);
+        _friendHr = validRate(mail.rate);
         _friendAt = at;
         hasFriend = true;
         if (!isFriendStale()) {
             route = Route.PHONE;
         }
-    }
-
-    private function readTapState(tap as Object?) as Void {
-        if (_tap == null || !(tap instanceof Dictionary)) {
-            return;
-        }
-        var id = tap["id"];
-        var state = tap["state"];
-        if (!(id instanceof Number) || id != _tapId || !(state instanceof String)) {
-            return;
-        }
-        if (state.equals("felt")) {
-            finishTap(Rez.Strings.Felt);
-        } else if (state.equals("queued")) {
-            if (!_sentShown) {
-                _sentShown = true;
-                _notice = Rez.Strings.Sent;
-            }
-        } else if (!isDirect()) { // else the radio may still deliver it
-            finishTap(state.equals("nofriend") ? Rez.Strings.NoFriend : Rez.Strings.NotSent);
-        }
-    }
-
-    private function readPulse(pulse as Object?, now as Number) as Void {
-        if (!(pulse instanceof Dictionary)) {
-            return;
-        }
-        var id = pulse["id"];
-        if (!(id instanceof Number)) {
-            return;
-        }
-        // The server repeats a pulse until it sees my ack
-        if (_ack == null || id != _ack) {
-            _ack = id;
-            _nextAt = now + 500; // soon: the friend is waiting to see it
-        }
-        receivePulse(id, pulse);
     }
 
     static function validRate(value as Object?) as Number? {
@@ -428,6 +422,6 @@ class Link {
 
     function stop() as Void {
         stopDirect();
-        Communications.cancelAllRequests();
+        dropRequest();
     }
 }

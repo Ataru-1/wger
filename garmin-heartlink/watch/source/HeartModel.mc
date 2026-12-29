@@ -102,7 +102,7 @@ class HeartModel {
     function onTick() as Void {
         var now = System.getTimer();
         var myHr = sensor.getRate();
-        link.tick(now, myHr, run.isActive());
+        link.tick(now, myHr);
         tickPairing(now);
         if (now - _checkedAt >= 1000) {
             _checkedAt = now;

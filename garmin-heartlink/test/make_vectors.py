@@ -18,7 +18,7 @@ for code in ('k7m2p9xw4tq8rb5nh3cd', 'A-long_shared-Code_123', 'zzzzzzzzzzabcdef
     root = model.radio_root(secret)
     codes.append(
         {'code': code, 'root': root.hex(), 'room': model.server_room(secret)}
-        | {'channel': model.channel_number(root)}
+        | {'channel': model.channel_number(root), 'serverRoot': model.server_root(secret).hex()}
     )
 
 packets = []
@@ -31,6 +31,29 @@ for counter in (0, 1, 255, 256, 12345, 32767):
     packets.append(
         {'root': root.hex(), 'sender': sender.hex(), 'receiver': receiver.hex()}
         | {'counter': counter, 'message': value, 'packet': packet.hex()}
+    )
+
+
+full = {
+    'salt': some(8).hex(),
+    'counter': 0x01020384,
+    'echoSalt': some(8).hex(),
+    'echoCounter': 0x7FFFFFFF,
+    'rate': 250,
+    'tapId': 16383,
+    'tapRate': 143,
+    'beats': [2400, 240] * 6,
+    'ackId': 9999,
+    'name': '\U0001f600' * 12,
+}
+empty = {k: 0 for k in full} | {'salt': '00' * 8, 'echoSalt': 'ff' * 8, 'beats': [], 'name': ''}
+typical = full | {'counter': 7, 'echoCounter': 6, 'beats': [801, 799], 'name': 'Zoë'}
+envelopes = []
+for mail in (full, empty, typical):
+    root, sender_id, iv = some(32), some(8).hex(), some(16)
+    blob = model.envelope(root, sender_id, iv, mail)
+    envelopes.append(
+        {'root': root.hex(), 'sender': sender_id, 'iv': iv.hex(), 'mail': mail, 'blob': blob}
     )
 
 
@@ -107,6 +130,7 @@ alerts = [
 data = {
     'codes': codes,
     'packets': packets,
+    'envelopes': envelopes,
     'trends': [
         {
             'name': name,

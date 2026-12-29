@@ -28,6 +28,12 @@ class ModelTest(unittest.TestCase):
             self.assertEqual(root.hex(), v['root'])
             self.assertEqual(model.server_room(secret), v['room'])
             self.assertEqual(model.channel_number(root), v['channel'])
+            self.assertEqual(model.server_root(secret).hex(), v['serverRoot'])
+
+    def test_envelopes(self):
+        for v in VECTORS['envelopes']:
+            root, iv = bytes.fromhex(v['root']), bytes.fromhex(v['iv'])
+            self.assertEqual(model.envelope(root, v['sender'], iv, v['mail']), v['blob'])
 
     def test_packets(self):
         for v in VECTORS['packets']:
