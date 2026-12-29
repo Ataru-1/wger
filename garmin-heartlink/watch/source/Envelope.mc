@@ -3,12 +3,14 @@ import Toybox.Lang;
 import Toybox.StringUtil;
 
 //! Everything one watch tells the other through the server. 0 or "" where there is nothing.
+(:background)
 class Mail {
     var salt as ByteArray = new [8]b;     // new at each start of the sender
     var counter as Number = 0;            // goes up with each message
     var echoSalt as ByteArray = new [8]b; // salt and counter of the last message the sender got
     var echoCounter as Number = 0;
     var rate as Number = 0;
+    var pace as Number = 0;               // only in a run, see Pace
     var tapId as Number = 0;
     var tapRate as Number = 0;
     var ackId as Number = 0;              // the last tap the sender has received
@@ -23,6 +25,7 @@ class Mail {
 
 //! The two keys for what one watch sends. The sender's id is part of them, so a message that comes
 //! back to its sender, or under another id, does not open.
+(:background)
 class EnvelopeKeys {
     var encryption as ByteArray;
     var check as ByteArray;
@@ -43,25 +46,36 @@ class EnvelopeKeys {
 
 //! Mail to text for the server and back: AES-128-CBC with a random IV, then the first half of
 //! HMAC-SHA256 over IV and ciphertext. Always the same size, so the server cannot tell what is in it.
+(:background)
 module Envelope {
     const IV_SIZE = 16;
     const TEXT_SIZE = 48;
     const TAG_SIZE = 16;
     const EXTRA_SIZE = 14;
     const LENGTH = 108; // as text
-    const VERSION = 2;
+    const VERSION = 3;
 
     function seal(keys as EnvelopeKeys, mail as Mail) as String {
+        return sealData(keys, pack(mail));
+    }
+
+    //! TEXT_SIZE bytes
+    function sealData(keys as EnvelopeKeys, data as ByteArray) as String {
         var iv = Cryptography.randomBytes(IV_SIZE);
         var sealed = []b;
         sealed.addAll(iv);
-        sealed.addAll(cipher(keys, iv).encrypt(pack(mail)));
+        sealed.addAll(cipher(keys, iv).encrypt(data));
         sealed.addAll(tag(keys, sealed));
         return toText(sealed);
     }
 
     //! Null unless the friend has made exactly this text
     function open(keys as EnvelopeKeys, text as String) as Mail? {
+        var data = openData(keys, text);
+        return data != null ? unpack(data) : null;
+    }
+
+    function openData(keys as EnvelopeKeys, text as String) as ByteArray? {
         var data = fromText(text);
         var end = IV_SIZE + TEXT_SIZE;
         if (data == null || data.size() != end + TAG_SIZE
@@ -69,7 +83,7 @@ module Envelope {
             return null;
         }
         var iv = data.slice(0, IV_SIZE);
-        return unpack(cipher(keys, iv).decrypt(data.slice(IV_SIZE, end)));
+        return cipher(keys, iv).decrypt(data.slice(IV_SIZE, end));
     }
 
     //! Base64 by the watch itself: shorter than hex, and much faster than a loop
@@ -120,7 +134,8 @@ module Envelope {
         data.addAll(mail.echoSalt);
         addNumber(data, mail.echoCounter, 4);
         addNumber(data, mail.rate, 1);
-        addNumber(data, mail.tapId, 2);
+        addNumber(data, mail.pace, 1);
+        addNumber(data, mail.tapId, 1);
         addNumber(data, mail.tapRate, 1);
         addNumber(data, mail.ackId, 2);
         addNumber(data, mail.number, 2);
@@ -141,7 +156,8 @@ module Envelope {
         mail.echoSalt = data.slice(13, 21);
         mail.echoCounter = numberAt(data, 21, 4);
         mail.rate = numberAt(data, 25, 1);
-        mail.tapId = numberAt(data, 26, 2);
+        mail.pace = numberAt(data, 26, 1);
+        mail.tapId = numberAt(data, 27, 1);
         mail.tapRate = numberAt(data, 28, 1);
         mail.ackId = numberAt(data, 29, 2);
         mail.number = numberAt(data, 31, 2);

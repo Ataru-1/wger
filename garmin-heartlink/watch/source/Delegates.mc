@@ -16,6 +16,9 @@ class MainDelegate extends WatchUi.BehaviorDelegate {
     function onTap(event as ClickEvent) as Boolean {
         var point = event.getCoordinates();
         if (_model.link.viewed == null) {
+            if (_model.run.isActive()) {
+                return true; // no menu over the numbers by accident
+            }
             Menus.openAdd(_model, false);
             return true;
         }

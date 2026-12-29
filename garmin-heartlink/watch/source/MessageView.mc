@@ -40,8 +40,8 @@ class MessageView extends WatchUi.View {
         var cx = dc.getWidth() / 2;
         var cell = Screen.px(dc, 6);
         var frame = _model.pulseBeat.frame;
-        HeartArt.draw(dc, cx, Screen.px(dc, 94), cell + (frame > 0 ? 1 : 0), cell + (frame > 1 ? 1 : 0), Palette.FRIEND, true);
-        Pixel.writeShadowed(dc, cx, Screen.px(dc, 90), cell * 15, Screen.px(dc, 6), Texts.rate(pulse.hr), 0xFFFFFF, Palette.BLACK);
+        HeartArt.draw(dc, cx, Screen.px(dc, 94), cell + (frame > 0 ? 1 : 0), cell + (frame > 1 ? 1 : 0), Palette.FRIENDS[pulse.from.friend.color], true);
+        Pixel.writeOutlined(dc, cx, Screen.px(dc, 90), cell * 15, Screen.px(dc, 6), Texts.rate(pulse.hr), 0xFFFFFF);
 
         Pixel.frame(dc, Screen.px(dc, 39), Screen.px(dc, 172), Screen.px(dc, 312), Screen.px(dc, 136), Screen.px(dc, 4), Palette.LIGHT);
         var width = Screen.px(dc, 284);

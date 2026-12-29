@@ -30,13 +30,13 @@ function resting(a, value) {
 }
 
 async function main() {
-    const sheets = { main: [], friends: [], health: [], menus: [] };
+    const sheets = { main: [], friends: [], health: [], menus: [], closed: [] };
     const shot = (sheet, caption, a) => sheets[sheet].push({ caption, draws: a.draw() });
     const beat = (a, engine, frame) => { a.model[engine].frame = frame; };
 
     // Main
     let [w, a] = fresh();
-    befriend(a, [['Sam', 84], ['Alex', 97]]);
+    befriend(a, [['Sam', 84, { color: 0 }], ['Alex', 97, { color: 3 }]]);
     await w.run(3000);
     beat(a, 'myBeat', 0);
     shot('main', 'My pulse', a);
@@ -59,12 +59,17 @@ async function main() {
     beat(a, 'pulseBeat', 0);
     shot('main', 'Tap: one back to Alex', a);
     [w, a] = fresh();
-    befriend(a, [['Maximilian', 128], ['Alex', 97]]);
+    befriend(a, [['Maximilian', 128, { color: 1 }], ['Alex', 97, { color: 5 }]]);
     a.hr = 143;
     a.model.startRun();
     await w.run(3000);
     Object.assign(a.recording, { time: 1934000 });
     a.recording.distance = $.flt(5230);
+    a.speed = 2.7;
+    Object.assign(a.model.link.viewed, { _pace: 385 });
+    Object.defineProperty(a.model.link.viewed, '_paceAt', { get: () => a.now(), set() {} });
+    await w.run(4000);
+    a.recording.time = 1934000;
     beat(a, 'myBeat', 2);
     beat(a, 'friendBeat', 0);
     shot('main', 'Running together', a);
@@ -73,6 +78,14 @@ async function main() {
     a.recording.time = 1936000;
     beat(a, 'myBeat', 0);
     shot('main', 'A pulse during a run', a);
+    [w, a] = fresh();
+    a.hr = 143;
+    a.model.startRun();
+    a.speed = 2.7;
+    await w.run(4000);
+    Object.assign(a.recording, { time: 1934000, distance: $.flt(5230) });
+    beat(a, 'myBeat', 2);
+    shot('main', 'Running alone', a);
     [w, a] = fresh();
     a.hr = null;
     await w.run(200);
@@ -102,16 +115,27 @@ async function main() {
     await w.until(() => enters.state === 3, 1e5);
     shot('friends', 'Done, for good', b);
     [w, a] = fresh();
-    befriend(a, [['Sam', 84], ['Maximilian', 132], ['Al & Jo', null], ['Alex', 97, { paused: true }]]);
+    befriend(a, [['Sam', 84, { color: 0 }], ['Maximilian', 132, { color: 1 }], ['Al & Jo', null, { color: 2 }], ['Alex', 97, { color: 3, paused: true }], ['Mia', 88, { color: 4 }], ['Noor', 76, { color: 5 }], ['Ben', 91, { color: 6 }], ['Kim', 103, { color: 7 }]]);
     a.swipeLeft();
     a.choose('FRIENDS');
     shot('friends', 'Friends, live', a);
     a.top().view.focus = 3;
     shot('friends', 'Alex gets no pulse', a);
+    a.top().view.focus = 6;
+    shot('friends', 'Further down', a);
     a.choose('Maximilian');
     shot('friends', 'One friend', a);
     a.choose('REMOVE');
     shot('friends', 'Remove: asks first', a);
+    // Not a screen of the app: its hearts side by side
+    const { HeartArt, Palette, Pixel, Screen } = a.G;
+    const colors = [...Palette.FRIENDS.slice(0, 4), Palette.MINE, ...Palette.FRIENDS.slice(4)];
+    a.push({ onUpdate: (dc) => colors.forEach((c, i) => {
+        const [x, y] = [195 + (i % 3 - 1) * 92, 195 + (Math.floor(i / 3) - 1) * 88].map((v) => Screen.px(dc, v));
+        HeartArt.draw(dc, x, y, 4, 4, c, c !== Palette.MINE);
+        Pixel.writeOutlined(dc, x, y - 2, 60, 4, String(70 + 11 * i), 0xffffff);
+    }) }, null);
+    shot('friends', 'All eight, me in the middle', a);
 
     // Health
     [w, a] = fresh();
@@ -164,8 +188,44 @@ async function main() {
     shot('menus', 'Run limit', a);
     [w, a] = fresh();
     a.key();
+    Object.assign(a.recording, { time: 1934000, distance: $.flt(5230) });
     a.key();
     shot('menus', 'Run paused', a);
+
+    // Sharing while closed
+    [w, a] = fresh({ properties: { myName: 'Ana', serverUrl: 'https://relay.example' } });
+    befriend(a, [['Sam', 72, { color: 0 }], ['Maximilian', 132, { color: 1 }], ['Mia', 58, { color: 5 }]]);
+    const asleep = (index, rate, minutes) => {
+        const f = a.model.link.friends[index];
+        f.isKnown = false;
+        Object.assign(f.closed, { rate, rateAt: a.seconds() - 60 * minutes, isOn: true, sentAt: a.seconds() });
+    };
+    asleep(0, 72, 5);
+    asleep(2, 58, 11);
+    await w.run(3000);
+    a.swipeLeft();
+    a.top().view.focus = 5;
+    shot('closed', 'The switch', a);
+    a.choose('SHARING');
+    shot('closed', 'Explained before it is on', a);
+    a.back();
+    a.back();
+    beat(a, 'myBeat', 0);
+    shot('closed', "Sam's app is closed", a);
+    a.swipeUp();
+    shot('closed', 'Both hearts', a);
+    a.swipeLeft();
+    a.choose('FRIENDS');
+    shot('closed', 'In the friend list', a);
+    // Garmin draws this, and nobody here has seen it: only the words are ours
+    a.push({ onUpdate: (dc) => {
+        a.G.Screen.clear(dc);
+        const line = (y, text) => { dc.setColor(0xffffff, 0); dc.drawText(width / 2, (y * width) / 390, 'tiny', text, 5); };
+        line(120, 'Heart Link');
+        line(180, 'Sam');
+        line(215, 'sent you a heart pulse');
+    } }, null);
+    shot('closed', "Notification (Garmin's look will differ)", a);
     process.stdout.write(JSON.stringify({ width, sheets }));
 }
 

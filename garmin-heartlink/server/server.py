@@ -3,9 +3,11 @@
 The watches encrypt everything (watch/source/Envelope.mc). This server has no key: it sees random
 device ids, the rooms each of them uses, and blobs that always have the same size.
 
-Standard library only. Only the latest blob of each watch is kept, in memory, and expires within
-seconds; nothing is written to disk or logged. Run exactly one instance (two would not see each
-other's data).
+Two kinds of mailboxes: /v1/sync for open apps, where a blob expires within seconds, and /v1/later
+for watches whose app is closed, where it waits up to 15 minutes.
+
+Standard library only. Only the latest blob of each watch is kept, in memory; nothing is written to
+disk or logged. Run exactly one instance (two would not see each other's data).
 Put it behind HTTPS (any free web host does this for you).
 """
 
@@ -19,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 DEVICE_TTL = 45  # seconds without a request until a watch loses its slot
+LATER_TTL = 900  # the same for /v1/later
 MAX_BODY = 1024
 MAX_MAIL = 4  # rooms in one request
 MAX_ROOMS = 4000
@@ -88,6 +91,7 @@ class Relay:
         self.clock = clock
         self.lock = threading.Lock()
         self.rooms = {}  # room -> {device id: Device}
+        self.later = {}  # the same, for closed apps
         self.watches = {}  # device id -> Watch
         self.bucket = Bucket(rate=20, burst=60, now=clock())
 
@@ -96,12 +100,13 @@ class Relay:
             self._sweep(self.clock())
 
     def _sweep(self, now):
-        for key, room in list(self.rooms.items()):
-            for device_id, device in list(room.items()):
-                if now - device.seen > DEVICE_TTL:
-                    del room[device_id]
-            if not room:
-                del self.rooms[key]
+        for rooms, ttl in ((self.rooms, DEVICE_TTL), (self.later, LATER_TTL)):
+            for key, room in list(rooms.items()):
+                for device_id, device in list(room.items()):
+                    if now - device.seen > ttl:
+                        del room[device_id]
+                if not room:
+                    del rooms[key]
         for device_id, watch in list(self.watches.items()):
             if now - watch.seen > DEVICE_TTL:
                 del self.watches[device_id]
@@ -111,9 +116,10 @@ class Relay:
             if not self.bucket.take(self.clock()):
                 raise ApiError(429, 'slow down')
 
-    def sync(self, data):
+    def sync(self, data, later=False):
         """Leave one blob in each room and take the other watch's blobs, in the same order."""
         device_id, mail = parse(data)
+        rooms = self.later if later else self.rooms
         with self.lock:
             now = self.clock()
             self._sweep(now)
@@ -121,20 +127,21 @@ class Relay:
             watch.seen = now
             if not watch.bucket.take(now):
                 raise ApiError(429, 'slow down')
-            if len(self.rooms.keys() | mail.keys()) > MAX_ROOMS:
+            if len(rooms.keys() | mail.keys()) > MAX_ROOMS:
                 raise ApiError(503, 'server full')
-            return {'mail': [self._swap(room, device_id, blob, now) for room, blob in mail.items()]}
+            return {'mail': [self._swap(rooms, key, device_id, mail[key], now) for key in mail]}
 
-    def _swap(self, key, device_id, blob, now):
+    @staticmethod
+    def _swap(rooms, key, device_id, blob, now):
         """Id, age and blob of the other watch as one text, None if there is none, or 'full'."""
-        room = self.rooms.setdefault(key, {})
+        room = rooms.setdefault(key, {})
         if device_id not in room and len(room) >= 2:
             return 'full'
         me = room.setdefault(device_id, Device())
         me.seen, me.blob = now, blob
         for other_id, other in room.items():
             if other_id != device_id:
-                return f'{other_id}{int(now - other.seen):02d}{other.blob}'
+                return f'{other_id}{min(int(now - other.seen), 99):02d}{other.blob}'
         return None
 
 
@@ -173,7 +180,7 @@ def make_handler(relay):
         def do_POST(self):
             try:
                 relay.check_global_rate()
-                if self.path != '/v1/sync':
+                if self.path not in ('/v1/sync', '/v1/later'):
                     raise ApiError(404, 'not found')
                 length = self.headers.get('Content-Length', '')
                 if not re.fullmatch(r'[0-9]{1,9}', length):
@@ -184,7 +191,7 @@ def make_handler(relay):
                     data = json.loads(self.rfile.read(int(length)))
                 except (ValueError, RecursionError):
                     raise ApiError(400, 'bad json') from None
-                status, result = 200, relay.sync(data)
+                status, result = 200, relay.sync(data, later=self.path == '/v1/later')
             except ApiError as error:
                 status, result = error.status, {'error': error.message}
             self._reply(status, json.dumps(result).encode(), 'application/json')

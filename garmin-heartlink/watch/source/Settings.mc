@@ -8,6 +8,7 @@ module Settings {
     const REST_LIMIT = "restLimit"; // beats per minute or OFF
     const MOVE = "move";
     const PAGE = "page";
+    // Sharing while closed: Closed.SETTING
 
     const OFF = 0;
     const AUTO = -1;

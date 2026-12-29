@@ -51,6 +51,11 @@ class ServerLink {
         return _url.length() > 0;
     }
 
+    //! Has messages to seal or open
+    function isBusy() as Boolean {
+        return _outbox != null || _inbox.size() > 0;
+    }
+
     //! Start over with these friends. Nothing sealed before is sent any more.
     function reset(url as String, friends as Array<FriendLink>, now as Number) as Void {
         stop();
@@ -90,7 +95,7 @@ class ServerLink {
         }
     }
 
-    function tick(now as Number, myRate as Number?, myName as Array<Number>) as Void {
+    function tick(now as Number, myRate as Number?, myPace as Number?, myName as Array<Number>) as Void {
         if (_places.size() == 0 || !isOn()) {
             return;
         }
@@ -123,7 +128,7 @@ class ServerLink {
             _asked = [] as Array<FriendLink?>;
         }
         var place = (_batch * BATCH + outbox.size()) % _places.size();
-        outbox.add(makeEntry(place, now, myRate, myName));
+        outbox.add(makeEntry(place, now, myRate, myPace, myName));
         _asked.add(_places[place]);
         if (outbox.size() == BATCH || outbox.size() == _places.size()) {
             send(outbox, now);
@@ -131,10 +136,10 @@ class ServerLink {
     }
 
     //! The name of a room and what to leave there
-    private function makeEntry(place as Number, now as Number, myRate as Number?, myName as Array<Number>) as String {
+    private function makeEntry(place as Number, now as Number, myRate as Number?, myPace as Number?, myName as Array<Number>) as String {
         var link = _places[place];
         if (link != null) {
-            return link.friend.room + link.makeMail(myRate, myName, _myNumber, now);
+            return link.friend.room + link.makeMail(myRate, myPace, myName, _myNumber, now);
         }
         // Nobody. Without the keys this looks like any other message, and the room stays the same.
         var size = Envelope.IV_SIZE + Envelope.TEXT_SIZE + Envelope.TAG_SIZE;

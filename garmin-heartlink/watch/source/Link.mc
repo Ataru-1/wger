@@ -25,6 +25,7 @@ class Link {
 
     private var _direct as DirectLink;
     private var _server as ServerLink;
+    private var _closed as ClosedLink;
     private var _myId as String;
     private var _myNumber as Number;
     private var _myName as Array<Number> = [] as Array<Number>;
@@ -32,10 +33,12 @@ class Link {
 
     function initialize() {
         var now = System.getTimer();
-        _myId = loadRandom("deviceId", 8);
+        _myId = loadRandom(Closed.DEVICE, 8);
         _myNumber = Friends.myNumber();
         _direct = new DirectLink(_myNumber, now);
-        _server = new ServerLink(_myId, Keys.fromHex(loadRandom("noise", 16)), _myNumber);
+        var noise = Keys.fromHex(loadRandom(Closed.NOISE, 16));
+        _server = new ServerLink(_myId, noise, _myNumber);
+        _closed = new ClosedLink(_myId, noise);
         refresh();
     }
 
@@ -74,6 +77,7 @@ class Link {
         friends = links;
         _myName = PhoneSettings.myName().toUtf8Array();
         _server.reset(PhoneSettings.serverUrl(), links, System.getTimer());
+        _closed.reset(PhoneSettings.serverUrl(), links, System.getTimer());
     }
 
     //! Null after the friend was removed
@@ -116,6 +120,11 @@ class Link {
     //! Send my pulse to a friend. False if there is no way to; the status says why.
     function sendTap(link as FriendLink, hr as Number, beats as Array<Number>) as Boolean {
         var now = System.getTimer();
+        if (link.isStale(now) && link.isClosedOn() && _server.isOn()) {
+            link.sendTap(hr, beats, now);
+            link.leaveTap();
+            return true;
+        }
         if (!link.isNear(now) && (!_server.isOn() || _server.status == LinkStatus.NO_PHONE)) {
             return false;
         }
@@ -148,7 +157,7 @@ class Link {
         return null;
     }
 
-    function tick(now as Number, myRate as Number?) as Void {
+    function tick(now as Number, myRate as Number?, myPace as Number?) as Void {
         var canUseRadio = false;
         for (var i = 0; i < friends.size(); i++) {
             if (friends[i].tick(now)) {
@@ -159,13 +168,17 @@ class Link {
         if (!canUseRadio) {
             _direct.stop();
         } else if (_hasRadio) {
-            _direct.tick(now, friends, viewed, myRate, _myName);
+            _direct.tick(now, friends, viewed, myRate, myPace, _myName);
         }
-        _server.tick(now, myRate, _myName);
+        _server.tick(now, myRate, myPace, _myName);
+        if (!_server.isBusy()) {
+            _closed.tick(now, myRate); // at most one message per tick in all
+        }
     }
 
     function stop() as Void {
         _direct.stop();
         _server.stop();
+        _closed.stop();
     }
 }

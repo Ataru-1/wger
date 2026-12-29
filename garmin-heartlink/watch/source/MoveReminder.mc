@@ -1,4 +1,5 @@
 import Toybox.ActivityMonitor;
+import Toybox.Application;
 import Toybox.Background;
 import Toybox.Lang;
 import Toybox.Notifications;
@@ -41,28 +42,40 @@ module MoveReminder {
         return level() > ActivityMonitor.MOVE_BAR_LEVEL_MIN && !isQuietTime();
     }
 
-    //! Look once an hour while the app is closed, or never
-    function schedule(on as Boolean) as Void {
-        if (on) {
-            Background.registerForTemporalEvent(new Time.Duration(3600));
-        } else {
-            Background.deleteTemporalEvent();
+    //! Remind also while the app is closed
+    function isAlways() as Boolean {
+        var value = Application.Storage.getValue("move"); // Settings.MOVE is not loaded here
+        return value instanceof Number && value == 2;
+    }
+
+    //! In the background: once an hour, however often that runs
+    function isTimeToLook() as Boolean {
+        var now = Time.now().value();
+        var last = Application.Storage.getValue("moveLooked");
+        if (!isAlways() || (last instanceof Number && now - last >= 0 && now - last < 3500)) {
+            return false;
         }
+        Application.Storage.setValue("moveLooked", now);
+        return true;
     }
 }
 
-//! Runs for a moment once an hour while the app is closed, if the user has asked for it
+//! Runs for a moment while the app is closed, if the user has asked for it
 (:background)
-class MoveService extends System.ServiceDelegate {
+class HeartService extends System.ServiceDelegate {
     function initialize() {
         ServiceDelegate.initialize();
     }
 
     function onTemporalEvent() as Void {
-        if ((Toybox has :Notifications) && MoveReminder.isDue()) {
+        if (MoveReminder.isTimeToLook() && (Toybox has :Notifications) && MoveReminder.isDue()) {
             // Plain text: resources of the app are not loaded here
-            Notifications.showNotification("Time to move", "A short walk is enough", {});
+            Notifications.showNotification("Time to move", "A short walk is enough", { :dismissPrevious => false });
         }
-        Background.exit(null);
+        if (Closed.isSet(Closed.ACTIVE)) {
+            new ClosedRun().start(); // ends the run itself
+        } else {
+            Background.exit(null);
+        }
     }
 }

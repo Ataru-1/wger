@@ -9,11 +9,12 @@ const parser = (plugin.parsers || plugin.default.parsers).monkeyc;
 
 const SOURCE = path.join(__dirname, '..', 'watch', 'source');
 
-function translate(files) {
+function translate(files, background) {
     const modules = [];
     const classes = [];
     for (const [file, text] of files) {
         for (const node of parser.parse(text, {}, {}).body) {
+            if (background && !isBackground(node)) continue;
             if (node.type === 'ModuleDeclaration') modules.push(node);
             else if (node.type === 'ClassDeclaration') classes.push(node);
             else if (!['ImportModule', 'Using'].includes(node.type)) throw new Error(`${file}: ${node.type}`);
@@ -170,17 +171,20 @@ function expr(n, s) {
     }
 }
 
-let cached = null;
+const cached = {};
 
-//! edit(name, text) may change the source, to check that a test notices
-function load(edit) {
-    if (!edit && cached) return cached;
+const isBackground = (node) => ((node.attrs && node.attrs.attributes && node.attrs.attributes.elements) || []).some((e) => (e.argument || {}).name === 'background');
+
+//! edit(name, text) may change the source, to check that a test notices. background: only what the
+//! watch loads for the background part
+function load(edit, background = false) {
+    if (!edit && cached[background]) return cached[background];
     const files = fs.readdirSync(SOURCE).filter((f) => f.endsWith('.mc')).sort()
         .map((f) => [f, fs.readFileSync(path.join(SOURCE, f), 'utf8')])
         .map(([f, text]) => [f, edit ? edit(f, text) : text]);
-    const js = translate(files);
+    const js = translate(files, background);
     const compiled = new Function('$', 'G', `with(G){${js}}return G;`);
-    if (!edit) cached = compiled;
+    if (!edit) cached[background] = compiled;
     return compiled;
 }
 

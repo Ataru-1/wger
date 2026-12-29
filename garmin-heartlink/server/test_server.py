@@ -71,6 +71,23 @@ class HttpCase(unittest.TestCase):
         self.assertEqual(self.post(body), (200, {'mail': answer}))
         self.assertEqual(self.sync(C, BLOB_C, rooms[1]), (200, A + '00' + BLOB_A))
 
+    def test_later_waits_a_quarter_of_an_hour(self):
+        """Blobs for closed apps last 15 minutes and are apart from those of open apps."""
+
+        def later(device_id, blob):
+            body = json.dumps({'id': device_id, 'mail': [ROOM + blob]})
+            status, data = self.raw(body, '/v1/later')
+            return status, json.loads(data)['mail'][0]
+
+        self.assertEqual(later(A, BLOB_A), (200, None))
+        self.assertEqual(self.sync(B, BLOB_B), (200, None))
+        self.clock.now += 899
+        self.assertEqual(later(B, BLOB_B), (200, A + '99' + BLOB_A))
+        self.assertEqual(later(C, BLOB_C), (200, 'full'))
+        self.clock.now += 901
+        self.relay.sweep()
+        self.assertEqual((self.relay.later, self.relay.rooms), ({}, {}))
+
     def test_third_device_refused_until_slot_expires(self):
         """A reinstalled watch (new id) can join once the old id has expired."""
         self.sync(A)

@@ -60,11 +60,13 @@ test('move reminder: off, and in the background', async () => {
     a.moveBar = 2; // without "off" it would buzz at once
     assert.equal(await count(5 * MINUTES), 0);
 
+    a.storage.set('move', '2');
     const service = a.app.getServiceDelegate()[0];
     service.onTemporalEvent();
     assert.equal(a.notification, 'Time to move');
     a.notification = null;
     a.localTime = 23.5 * 3600;
+    a.storage.delete('moveLooked');
     service.onTemporalEvent();
     assert.equal(a.notification, null);
 });

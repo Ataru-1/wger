@@ -236,5 +236,6 @@ test('remove a friend while an answer is on the way: keys gone, not another requ
     assert.equal(a.model.link.friends.length, 0);
     const left = [...a.storage.values()].join();
     for (const key of [stored.root, stored.room, stored.serverRoot]) assert.ok(!left.includes(key));
+    await w.run(14 * MINUTES); // the mailbox for closed apps keeps things for 15
     assert.ok(!(await relay.memory()).includes(JSON.parse(a.storage.get('deviceId'))), 'and the server has forgotten it');
 });

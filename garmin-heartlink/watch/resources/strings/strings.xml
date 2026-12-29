@@ -29,6 +29,9 @@
     <string id="Sent">SENT</string>
     <string id="SendingTo">SENDING TO $1$</string>
     <string id="Felt">$1$ FELT IT</string>
+    <string id="GotIt">$1$ GOT IT</string>
+    <string id="TapWaits">WAITING: ABOUT 5 MIN</string>
+    <string id="MinutesAgo">$1$ MIN AGO</string>
     <string id="NotSent">NOT DELIVERED</string>
     <string id="SharingPaused">NOT SHARING</string>
     <string id="SentYouA">SENT YOU A</string>
@@ -49,6 +52,13 @@
     <string id="BreatheTitle">BREATHE</string>
     <string id="AlertsTitle">ALERTS</string>
     <string id="NameTitle">MY NAME</string>
+
+    <string id="Sharing">SHARING</string>
+    <string id="OnlyOpen">ONLY WHEN OPEN</string>
+    <string id="AlsoClosed">ALSO WHEN CLOSED</string>
+    <string id="ClosedInfo">Friends get your pulse about every 5 minutes. A heart pulse for you comes as a notification. Needs the phone nearby and more battery.</string>
+    <string id="ClosedNoServer">This needs the server. The guide says how to set it up.</string>
+    <string id="TapToSwitchOn">TAP: SWITCH ON</string>
 
     <string id="FeelMine">MY PULSE</string>
     <string id="FeelFriend">FRIEND</string>
@@ -89,6 +99,7 @@
     <string id="RunResume">GO ON</string>
     <string id="RunSave">SAVE RUN</string>
     <string id="RunDiscard">DELETE RUN</string>
+    <string id="AveragePace">AVG</string>
     <string id="DiscardTitle">DELETE?</string>
     <string id="DiscardForGood">DELETE RUN</string>
 

@@ -77,7 +77,7 @@ class DirectLink {
     }
 
     //! Call often. friends: all of them. viewed: the one who always has a listener.
-    function tick(now as Number, friends as Array<FriendLink>, viewed as FriendLink?, myRate as Number?, myName as Array<Number>) as Void {
+    function tick(now as Number, friends as Array<FriendLink>, viewed as FriendLink?, myRate as Number?, myPace as Number?, myName as Array<Number>) as Void {
         try {
             var transmitter = _transmitter;
             if (transmitter == null) {
@@ -93,7 +93,7 @@ class DirectLink {
             avoidCollision(now, friends, transmitter);
             if (_transmitter != null && now - _sendAt >= 0) {
                 _sendAt = now + SEND_MS;
-                transmitter.sendPacket(nextPacket(now, friends, myRate, myName));
+                transmitter.sendPacket(nextPacket(now, friends, myRate, myPace, myName));
             }
         } catch (e) {
             fail(now);
@@ -294,7 +294,7 @@ class DirectLink {
     // --- What to send ---
 
     //! Of 8 packets 1 is a hello, 3 are for what is urgent, if anything is, and the rest go round
-    private function nextPacket(now as Number, friends as Array<FriendLink>, myRate as Number?, myName as Array<Number>) as Array<Number> {
+    private function nextPacket(now as Number, friends as Array<FriendLink>, myRate as Number?, myPace as Number?, myName as Array<Number>) as Array<Number> {
         renewSalt(friends);
         var slot = _slot;
         _slot = (slot + 1) % 8;
@@ -309,7 +309,7 @@ class DirectLink {
                 link = friends[_turn];
             }
         }
-        var packet = link != null ? link.direct.seal(link.nextMessage(myRate, myName, isUrgent)) : null;
+        var packet = link != null ? link.direct.seal(link.nextMessage(myRate, myPace, myName, isUrgent)) : null;
         return packet != null ? packet : sender.filler();
     }
 

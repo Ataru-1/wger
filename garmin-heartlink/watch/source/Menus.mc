@@ -27,6 +27,7 @@ module Menus {
         menu.add(:progress, Texts.get(Rez.Strings.ProgressTitle), Pixel.ICON_CHART);
         menu.add(:breathe, Texts.get(Rez.Strings.BreatheTitle), Pixel.ICON_BREATH);
         menu.add(:alerts, Texts.get(Rez.Strings.AlertsTitle), Pixel.ICON_BELL);
+        menu.add(:closed, Texts.get(Rez.Strings.Sharing), Pixel.ICON_PHONE).value = describeClosed();
         menu.add(:name, Texts.get(Rez.Strings.NameTitle), Pixel.ICON_PLUS);
         open(menu, new MainMenuDelegate(model));
     }
@@ -48,7 +49,8 @@ module Menus {
         for (var i = 0; i < model.link.friends.size(); i++) {
             var friend = model.link.friends[i].friend;
             var isViewed = viewed != null && viewed.friend.id.equals(friend.id);
-            var item = menu.add(friend.id, Texts.nameOr(friend.name), isViewed ? Pixel.ICON_CHECK : Pixel.ICON_FRIEND);
+            var item = menu.add(friend.id, Texts.nameOr(friend.name), isViewed ? Pixel.ICON_CHECK : null);
+            item.heart = Palette.FRIENDS[friend.color];
             item.source = model.link;
             item.value = friend.isPaused ? Texts.get(Rez.Strings.SharingPaused) : "";
         }
@@ -59,12 +61,16 @@ module Menus {
 
     function openFriend(model as HeartModel, friend as Friend) as Void {
         var menu = new PixelMenu(Texts.nameOr(friend.name));
-        menu.add(:view, Texts.get(Rez.Strings.ViewHeart), Pixel.ICON_FRIEND);
+        menu.add(:view, Texts.get(Rez.Strings.ViewHeart), null).heart = Palette.FRIENDS[friend.color];
         menu.add(:share, Texts.get(Rez.Strings.MyPulse), Pixel.ICON_HEART).value = describeSharing(friend);
         if (!friend.id.equals(Friends.CODE_ID)) {
             menu.add(:remove, Texts.get(Rez.Strings.RemoveFriend), Pixel.ICON_ALONE);
         }
         replace(menu, new FriendMenuDelegate(model, friend));
+    }
+
+    function describeClosed() as String {
+        return Texts.get(Closed.isOn() ? Rez.Strings.AlsoClosed : Rez.Strings.OnlyOpen);
     }
 
     function describeSharing(friend as Friend) as String {
@@ -89,7 +95,11 @@ module Menus {
     function openRunPause(model as HeartModel, fromMenu as Boolean) as Void {
         var menu = new PixelMenu(Texts.get(Rez.Strings.RunTitle));
         menu.add(:resume, Texts.get(Rez.Strings.RunResume), Pixel.ICON_PLAY);
-        menu.add(:save, Texts.get(Rez.Strings.RunSave), Pixel.ICON_CHECK);
+        var save = menu.add(:save, Texts.get(Rez.Strings.RunSave), Pixel.ICON_CHECK);
+        var average = model.run.getAveragePace();
+        if (average != null) {
+            save.value = Texts.get(Rez.Strings.AveragePace) + " " + Texts.pace(average, 1) + Texts.paceUnit();
+        }
         menu.add(:discard, Texts.get(Rez.Strings.RunDiscard), Pixel.ICON_ALONE);
         show(menu, new RunMenuDelegate(model), fromMenu);
     }
@@ -176,6 +186,16 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
             WatchUi.pushView(new BreatheView(_model), new BreatheDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :alerts) {
             Menus.openAlerts(_model);
+        } else if (id == :closed) {
+            var row = item as PixelItem;
+            if (Closed.isOn()) {
+                _model.setClosed(false);
+                row.value = Menus.describeClosed();
+                WatchUi.requestUpdate();
+            } else {
+                var hasServer = PhoneSettings.serverUrl().length() > 0;
+                WatchUi.pushView(new ClosedInfoView(hasServer), new ClosedInfoDelegate(hasServer, _model, row), WatchUi.SLIDE_LEFT);
+            }
         } else if (id == :name) {
             _model.isTyping = true;
             WatchUi.pushView(new WatchUi.TextPicker(PhoneSettings.myName()), new NameDelegate(_model), WatchUi.SLIDE_LEFT);
@@ -387,7 +407,7 @@ class ValuesMenuDelegate extends WatchUi.Menu2InputDelegate {
         var value = item.getId() as Number;
         Settings.set(key, value);
         if (key.equals(Settings.MOVE)) {
-            MoveReminder.schedule(value == Settings.MOVE_ALWAYS);
+            Schedule.update(false);
         }
         _parent.value = Menus.describe(_model, key, value);
         WatchUi.popView(WatchUi.SLIDE_RIGHT);

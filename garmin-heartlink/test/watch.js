@@ -19,10 +19,12 @@ class Relay {
         this.seen = [];
         readline.createInterface(this.process.stdout).on('line', (l) => this.waiting.shift()(JSON.parse(l)));
     }
-    sync(now, body) {
+    sync(now, body, later = false) {
         if (body) this.seen.push(body);
-        return new Promise((done) => { this.waiting.push(done); this.process.stdin.write(`${JSON.stringify([now, body])}\n`); });
+        return new Promise((done) => { this.waiting.push(done); this.process.stdin.write(`${JSON.stringify([now, body, later])}\n`); });
     }
+    //! The mailboxes for closed apps
+    later(now, body) { return Relay.prototype.sync.call(this, now, body, true); }
     //! Everything the server holds in memory, as text
     async memory() { return this.sync(0, null); }
     stop() { this.process.kill(); }
@@ -42,7 +44,10 @@ class World {
         this.online = true;
         this.answer = null;      // (watch, data) => data: a server that lies
         this.requestMs = 700;
+        this.later = [];         // requests to the mailboxes for closed apps
+        this.answerLater = null; // the same as answer, for those
         this.edit = edit;
+        this.drawMs = 0;         // at least so long between two pictures, to save time in long tests
         this.watches = [];
         this.jobs = [];
     }
@@ -81,6 +86,9 @@ class Watch {
         this.hr = 60;
         this.beats = null;
         this.steps = 100;
+        this.speed = null; // meters per second, null = no GPS
+        this.distanceUnits = 0;
+        this.paceUnits = 0;
         this.moveBar = 0;
         this.dnd = false;
         this.localTime = 12 * 3600;
@@ -89,6 +97,9 @@ class Watch {
         this.zones = [100, 120, 140, 155, 172, 190];
         this.vibes = [];
         this.views = [];
+        this.notifications = [];
+        this.drawAt = 0;
+        this.clockError = 0;     // seconds
         this.recording = null;
         this.draws = [];
         this.requests = 0;
@@ -97,8 +108,38 @@ class Watch {
         this.G = load(world.edit)($, this.api());
     }
 
+    //! Leave the app, but keep the watch on
+    close() {
+        this.app.onStop(null);
+        if (this.timer || this.sensorOn || this.world.channels.some((c) => c.watch === this)) throw new Error('something is still on');
+        this.views = [];
+        this.isOpen = false;
+        return this;
+    }
+
+    //! Open it again: new memory, the same storage
+    open() {
+        this.G = load(this.world.edit)($, this.api());
+        return this.start();
+    }
+
+    //! Garmin starts the background part. Only what the source marks as (:background) is there.
+    runBackground() {
+        const api = this.api();
+        for (const name of ['WatchUi', 'Timer', 'Attention', 'Sensor', 'Ant', 'Position', 'ActivityRecording', 'Graphics', 'Rez', 'Activity']) delete api[name];
+        const G = load(this.world.edit, true)($, api);
+        const app = $.create(G.HeartLinkApp, []);
+        app.onStart(null);
+        this.backgroundRuns = (this.backgroundRuns || 0) + 1;
+        this.backgroundDone = false;
+        this.backgroundApp = app;
+        app.getServiceDelegate()[0].onTemporalEvent();
+    }
+
     start() {
+        this.isOpen = true;
         this.app = $.create(this.G.HeartLinkApp, []);
+        this.app.onStart(null);
         const [view, delegate] = this.app.getInitialView();
         this.model = this.app._model;
         this.push(view, delegate);
@@ -114,15 +155,20 @@ class Watch {
         if (this.timer || this.sensorOn) throw new Error('timer or sensor still on');
     }
 
+    //! Time of day, as this watch knows it
+    seconds() { return this.day * 86400 + this.localTime + Math.floor(this.world.time / 1000) + this.clockError; }
+
     now() { return (this.world.time + this.clockOffset) | 0; }
 
     step(time) {
+        if (this.background && time >= this.eventAt) { this.eventAt += this.background * 1000; this.runBackground(); }
         if (this.timer && time >= this.timer.at) { this.timer.at += this.timer.period; this.timer.method.invoke(); }
         if (this.sensorOn && time % 1000 === 0) {
             this.sensorOn.invoke({ heartRate: this.hr });
             if (this.beatsOn && this.beats) this.beatsOn.invoke({ heartRateData: { heartBeatIntervals: this.beats } });
         }
-        if (this.dirty) {
+        if (this.dirty && this.isOpen && time >= this.drawAt) {
+            this.drawAt = time + this.world.drawMs;
             // Letter by letter takes most of the time of a test, so only an explicit draw() does that
             this.dirty = false;
             const { drawBits } = this.G.Pixel;
@@ -200,7 +246,7 @@ class Watch {
         G.System = {
             getTimer: () => w.now(),
             getClockTime: () => ({ hour: Math.floor(w.localTime / 3600), min: Math.floor(w.localTime / 60) % 60, timeZoneOffset: 0 }),
-            getDeviceSettings: () => ({ phoneConnected: w.phone, distanceUnits: 0, doNotDisturb: w.dnd, screenWidth: w.width, screenHeight: w.width }),
+            getDeviceSettings: () => ({ phoneConnected: w.phone, distanceUnits: w.distanceUnits, paceUnits: w.paceUnits, doNotDisturb: w.dnd, screenWidth: w.width, screenHeight: w.width }),
             UNIT_STATUTE: 1,
             ServiceDelegate: class extends Base { initialize() {} },
         };
@@ -233,7 +279,7 @@ class Watch {
             registerSensorDataListener: (m) => { w.beatsOn = m; },
             unregisterSensorDataListener: () => { w.beatsOn = null; },
         };
-        G.Activity = { SPORT_RUNNING: 1, SUB_SPORT_GENERIC: 0, getActivityInfo: () => (w.recording ? { timerTime: w.recording.time ?? world.time - w.recording.from, elapsedDistance: w.recording.distance ?? null } : null) };
+        G.Activity = { SPORT_RUNNING: 1, SUB_SPORT_GENERIC: 0, getActivityInfo: () => (w.recording ? { timerTime: w.recording.time ?? world.time - w.recording.from, elapsedDistance: w.recording.distance ?? null, currentSpeed: w.speed === null ? null : $.flt(w.speed) } : null) };
         G.ActivityRecording = { createSession: () => ({
             start() { w.recording = w.recording || { from: world.time }; w.recording.on = true; return true; },
             stop() { w.recording.on = false; return true; },
@@ -242,33 +288,45 @@ class Watch {
             discard() { w.saved = false; w.recording = null; return true; },
         }) };
         G.Position = { LOCATION_CONTINUOUS: 1, LOCATION_DISABLE: 0, enableLocationEvents: plain };
-        G.ActivityMonitor = { MOVE_BAR_LEVEL_MIN: 0, getInfo: () => ({ steps: w.steps, moveBarLevel: w.moveBar, activeMinutesWeek: { total: 95 }, activeMinutesWeekGoal: 150 }) };
+        G.ActivityMonitor = { MOVE_BAR_LEVEL_MIN: 0, getInfo: () => ({ steps: w.steps, moveBarLevel: w.moveBar, activeMinutesWeek: { total: 95 }, activeMinutesWeekGoal: 150 }),
+            // The watch saves a value about every two minutes
+            getHeartRateHistory: (count, newestFirst) => {
+                if (!newestFirst) throw new Error('order');
+                const at = w.seconds() - (Math.floor(world.time / 1000) % 120);
+                const list = w.history || [0, 1, 2].map((i) => ({ heartRate: w.hr === null ? 255 : w.hr, when: { value: () => at - 120 * i } }));
+                return { next: () => (count-- > 0 && list.length ? list.shift() : null) };
+            } };
         G.UserProfile = {
             HR_ZONE_SPORT_RUNNING: 1,
             getHeartRateZones: () => w.zones,
             getProfile: () => ({ ...w.profile, sleepTime: w.profile.sleepTime === null ? null : { value: () => w.profile.sleepTime }, wakeTime: w.profile.wakeTime === null ? null : { value: () => w.profile.wakeTime } }),
         };
-        G.Time = { now: () => ({ value: () => w.day * 86400 + w.localTime }), Duration: class extends Base { initialize(s) { this.s = s; } } };
+        G.Time = { now: () => ({ value: () => w.seconds() }), Duration: class extends Base { initialize(s) { this.s = s; } } };
         G.Math = { sqrt: (x) => $.flt(Math.sqrt(x.v ?? x)), round: (x) => $.flt(Math.round(x.v)) };
         G.Background = {
-            registerForTemporalEvent: (d) => { if (d.s < 300) throw new Error('too often'); w.background = d.s; },
+            registerForTemporalEvent: (d) => { if (d.s < 300) throw new Error('too often'); w.background = d.s; w.eventAt = world.time + d.s * 1000; },
             deleteTemporalEvent: () => { w.background = null; },
             exit: () => { w.backgroundDone = true; },
         };
-        G.Notifications = { showNotification: (title) => { w.notification = title; } };
+        G.Notifications = { showNotification: (title, text) => { w.notification = title; w.notifications.push(`${title} ${text}`); } };
         G.Communications = {
             HTTP_REQUEST_METHOD_POST: 3, REQUEST_CONTENT_TYPE_JSON: 1, HTTP_RESPONSE_CONTENT_TYPE_JSON: 0, BLE_CONNECTION_UNAVAILABLE: -104,
             cancelAllRequests: () => { world.jobs.filter((j) => j.watch === w).forEach((j) => { j.cancelled = true; }); },
             makeWebRequest: (url, body, options, done) => {
-                w.requests++;
+                const isLater = url.endsWith('/v1/later');
+                if (isLater) world.later.push({ from: w, at: world.time, body: toJson(body), isOpen: w.isOpen });
+                else w.requests++;
+                const reply = (...a) => (options.opt('context') === null ? done.invoke(a[0], a[1]) : done.invoke(...a));
                 const json = toJson(body);
                 const context = options.opt('context');
                 const job = { watch: w, at: world.time + world.requestMs, run: async () => {
-                    if (!world.online || !world.relay) { done.invoke(w.phone ? 404 : -104, null, context); return; }
-                    if (job.cancelled) { done.invoke(-1003, null, context); return; }
-                    let [status, data] = await world.relay.sync(world.time, json);
-                    if (world.answer) data = world.answer(w, data);
-                    done.invoke(status, fromJson(data), context);
+                    if (!world.online || !world.relay) { reply(w.phone ? 404 : -104, null, context); return; }
+                    if (job.cancelled) { reply(-1003, null, context); return; }
+                    let [status, data] = await (isLater ? world.relay.later(world.time, json) : world.relay.sync(world.time, json));
+                    const lie = isLater ? world.answerLater : world.answer;
+                    if (lie) data = lie(w, data);
+                    if (status === null) return;
+                    reply(status, fromJson(data), context);
                 } };
                 world.jobs.push(job);
             },

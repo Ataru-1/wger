@@ -22,10 +22,10 @@ for code in ('k7m2p9xw4tq8rb5nh3cd', 'A-long_shared-Code_123', 'zzzzzzzzzzabcdef
     )
 
 packets = []
-for counter in (0, 1, 255, 256, 12345, 32767):
+for counter in (0, 1, 255, 256, 770, 12345, 32767):
     root, sender, receiver = some(32), some(7), some(7)
-    kind = counter % 3
-    high, low = ((counter % 8, 8), 0x4AC3) if kind == model.NAME else (rng.randrange(25, 251), 255)
+    kind = counter % 4
+    high, low = ((counter % 8, 8), 0x4AC3) if kind == model.NAME else (rng.randrange(25, 251), 240)
     value = model.message(kind, high, low)
     packet = model.seal(root, sender, receiver, counter, value)
     packets.append(
@@ -40,6 +40,7 @@ full = {
     'echoSalt': some(8).hex(),
     'echoCounter': 0x7FFFFFFF,
     'rate': 250,
+    'pace': 240,
     'tapId': 255,
     'tapRate': 143,
     'ackId': 254,

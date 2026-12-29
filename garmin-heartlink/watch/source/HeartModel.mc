@@ -126,10 +126,11 @@ class HeartModel {
     function onTick() as Void {
         var now = System.getTimer();
         var myHr = sensor.getRate();
-        link.tick(now, myHr);
+        link.tick(now, myHr, run.getPace());
         tickPairing(now);
         if (now - _checkedAt >= 1000) {
             _checkedAt = now;
+            run.tick();
             checkHeart(now, myHr);
         }
 
@@ -510,6 +511,31 @@ class HeartModel {
         return pulse != null && pulse.from == link.viewed ? pulse.hr : getViewedRate();
     }
 
+    //! Seconds for a kilometer of the friend on the screen, or null: not running, or no news
+    function getFriendPace() as Number? {
+        var current = link.viewed;
+        return current != null ? current.getPace() : null;
+    }
+
+    //! Pulse of the friend on the screen from while the app is closed there, null if there is none
+    //! or a live one. Never shown without its age.
+    function getClosedRate() as Number? {
+        var current = link.viewed;
+        return current != null && getFriendRate() == null && current.getClosedAge() != null ? current.closed.rate : null;
+    }
+
+    //! Share also when the app is closed, or not
+    function setClosed(isOn as Boolean) as Void {
+        Settings.set(Closed.SETTING, isOn ? 1 : 0);
+        link.refresh();
+    }
+
+    //! Colors of that friend's heart
+    function getFriendColors() as Array<Number> {
+        var current = link.viewed;
+        return Palette.FRIENDS[current != null ? current.friend.color : 0];
+    }
+
     //! Size of that friend's heart
     function getFriendFrame() as Number {
         return isViewedPlaying() ? pulseBeat.frame : friendBeat.frame;
@@ -564,7 +590,7 @@ class HeartModel {
             return getStatusText();
         }
         _sentAt = System.getTimer();
-        return null;
+        return target.isTapWaiting() ? null : Texts.get(Rez.Strings.TapWaits);
     }
 
     function startRun() as Void {
@@ -594,6 +620,11 @@ class HeartModel {
             return notice;
         }
         _notice = null;
+        var current = link.viewed;
+        if (current != null && getClosedRate() != null) {
+            var age = Texts.minutesAgo(current.getClosedAge() as Number);
+            return Pixel.shorten(getViewedName(), run.isActive() ? 4 : 8) + (run.isActive() ? " " + current.closed.rate.toString() : "") + " " + age;
+        }
         return Texts.get(getStatusId());
     }
 

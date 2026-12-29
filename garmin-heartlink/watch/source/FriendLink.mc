@@ -38,6 +38,7 @@ class FriendLink {
     var friend as Friend;
     var direct as DirectSession;
     var server as ServerSession;
+    var closed as ClosedBox;
 
     var route as Number = Route.NONE;
     //! False until we have heard of the friend
@@ -55,6 +56,8 @@ class FriendLink {
 
     private var _hr as Number? = null;
     private var _at as Number = 0;
+    private var _pace as Number? = null;
+    private var _paceAt as Number = 0;
 
     private var _tapId as Number;
     private var _tapRate as Number = 0;
@@ -65,7 +68,6 @@ class FriendLink {
 
     private var _ackId as Number = 0; // the last tap I got
     private var _ackUntil as Number? = null;
-    private var _played as Array<Number> = [] as Array<Number>;
 
     private var _turn as Number = 0;
     private var _mailCount as Number = 0;
@@ -77,6 +79,7 @@ class FriendLink {
         listenedAt = System.getTimer() - 1;
         direct = new DirectSession(person.root, sender);
         server = new ServerSession(person.serverRoot, myId);
+        closed = ClosedKeys.box(person);
         // Go on counting after a restart: the friend ignores an id it has already played
         var last = Application.Storage.getValue(Friends.tapKey(person.id));
         _tapId = last instanceof Number ? last : (Cryptography.randomBytes(1)[0] & 0x7F) + 1;
@@ -103,6 +106,12 @@ class FriendLink {
         return isStale(System.getTimer()) ? null : _hr;
     }
 
+    //! The friend's pace in a run, by the same rule
+    function getPace() as Number? {
+        var now = System.getTimer();
+        return isStale(now) || now - _paceAt > STALE_MS ? null : _pace;
+    }
+
     function isTapWaiting() as Boolean {
         return _tapBeats != null;
     }
@@ -110,7 +119,7 @@ class FriendLink {
     //! Returns true when the friend has just left radio range
     function tick(now as Number) as Boolean {
         if (_tapBeats != null && now - _tapAt > TAP_GIVE_UP_MS) {
-            finishTap(Texts.get(Rez.Strings.NotSent));
+            giveUpTap(Texts.get(Rez.Strings.NotSent));
         }
         var hasLeft = false;
         if (isDirect(now)) {
@@ -138,11 +147,82 @@ class FriendLink {
     //! Stop trying, for example because sharing was paused
     function dropTap() as Void {
         _tapBeats = null;
+        if (closed.tapId != 0) {
+            closed.tapId = 0;
+            closed.save();
+        }
     }
 
     private function finishTap(text as String) as Void {
         _tapBeats = null;
         notice = text;
+    }
+
+    private function giveUpTap(text as String) as Void {
+        if (isClosedOn()) {
+            leaveTap();
+        } else {
+            finishTap(text);
+        }
+    }
+
+    // --- The friend's app is closed ---
+
+    //! The friend shares also when closed, and has done so lately
+    function isClosedOn() as Boolean {
+        return closed.isOn && Closed.isRecent(closed.sentAt, Closed.clock());
+    }
+
+    //! Age in minutes of the pulse in closed.rate, or null: the friend is live, or it is too old
+    function getClosedAge() as Number? {
+        var clock = Closed.clock();
+        if (closed.rate == 0 || !isStale(System.getTimer()) || !Closed.isRecent(closed.rateAt, clock)) {
+            return null;
+        }
+        var minutes = (clock - closed.rateAt + 30) / 60;
+        return minutes < 1 ? 1 : minutes;
+    }
+
+    //! The tap waits on the server for the friend's next look
+    function leaveTap() as Void {
+        closed.load();
+        closed.tapId = _tapId;
+        closed.tapRate = _tapRate;
+        closed.tapAt = Closed.clock();
+        closed.save();
+        finishTap(Texts.get(Rez.Strings.TapWaits));
+    }
+
+    function onClosedMail(answer as Object?, myId as String) as Void {
+        var clock = Closed.clock();
+        var news = closed.read(answer, myId, clock);
+        if (news == null) {
+            return;
+        }
+        var waited = closed.tapId;
+        closed.accept(news, clock);
+        if (waited != 0 && closed.tapId == 0) {
+            notice = Texts.got(friend.name);
+        }
+        checkClosed();
+    }
+
+    //! Play what came while the app was closed, and give up a tap that nobody has taken
+    function checkClosed() as Void {
+        closed.load();
+        var clock = Closed.clock();
+        if (closed.missedRate != 0) {
+            if (Closed.isRecent(closed.missedAt, clock)) {
+                pulse = new Pulse(self, closed.missedRate, [] as Array<Number>);
+            }
+            closed.missedRate = 0;
+            closed.save();
+        }
+        if (closed.tapId != 0 && !Closed.isRecent(closed.tapAt, clock)) {
+            closed.tapId = 0;
+            closed.save();
+            notice = Texts.get(Rez.Strings.NotSent);
+        }
     }
 
     private function readAck(id as Number) as Void {
@@ -155,12 +235,8 @@ class FriendLink {
     private function receiveTap(id as Number, hr as Number, beats as Array<Number>, now as Number) as Void {
         _ackId = id;
         _ackUntil = now + ACK_MS;
-        if (_played.indexOf(id) >= 0) {
+        if (!closed.markPlayed(id)) {
             return;
-        }
-        _played.add(id);
-        if (_played.size() > 8) {
-            _played = _played.slice(1, null) as Array<Number>;
         }
         if (Rate.valid(hr) != null) {
             pulse = new Pulse(self, hr, beats);
@@ -183,7 +259,7 @@ class FriendLink {
     }
 
     //! The next 24 bits for this friend
-    function nextMessage(myRate as Number?, myName as Array<Number>, urgent as Boolean) as Number {
+    function nextMessage(myRate as Number?, myPace as Number?, myName as Array<Number>, urgent as Boolean) as Number {
         var turn = _turn;
         _turn = (turn + 1) % 3360; // divides by 4, then by every number of name parts
         if (_tapBeats != null && turn % 2 == 0) {
@@ -194,6 +270,9 @@ class FriendLink {
             count = count < 1 ? 1 : (count > RADIO_NAME_PARTS ? RADIO_NAME_PARTS : count);
             var index = (turn / 4) % count;
             return DirectMessage.packName(index, count, byteAt(myName, 2 * index), byteAt(myName, 2 * index + 1));
+        }
+        if (!urgent) {
+            return DirectMessage.pack(DirectMessage.LIVE, shared(myRate), Pace.toCode(friend.isPaused ? null : myPace));
         }
         return DirectMessage.pack(DirectMessage.STATUS, shared(myRate), _ackId);
     }
@@ -215,11 +294,16 @@ class FriendLink {
         var now = System.getTimer();
         heardAt = now;
         var kind = DirectMessage.kindOf(message);
-        if (kind == DirectMessage.STATUS) {
+        if (kind == DirectMessage.STATUS || kind == DirectMessage.LIVE) {
             isKnown = true;
             _hr = Rate.valid(DirectMessage.rateOf(message));
             _at = now;
-            readAck(DirectMessage.idOf(message));
+            if (kind == DirectMessage.LIVE) {
+                _pace = Pace.fromCode(DirectMessage.idOf(message));
+                _paceAt = now;
+            } else {
+                readAck(DirectMessage.idOf(message));
+            }
         } else if (kind == DirectMessage.TAP) {
             receiveTap(DirectMessage.idOf(message), DirectMessage.rateOf(message), [] as Array<Number>, now);
         } else {
@@ -230,9 +314,10 @@ class FriendLink {
 
     // --- Server ---
 
-    function makeMail(myRate as Number?, myName as Array<Number>, myNumber as Number, now as Number) as String {
+    function makeMail(myRate as Number?, myPace as Number?, myName as Array<Number>, myNumber as Number, now as Number) as String {
         var mail = new Mail();
         mail.rate = shared(myRate);
+        mail.pace = Pace.toCode(friend.isPaused ? null : myPace);
         mail.ackId = _ackId;
         mail.number = myNumber;
         var beats = _tapBeats;
@@ -265,7 +350,7 @@ class FriendLink {
             isKnown = false;
         }
         if (isTapMailed() && !isNear(now)) { // else the radio may still deliver it
-            finishTap(Texts.get(Rez.Strings.NoFriend));
+            giveUpTap(Texts.get(Rez.Strings.NoFriend));
         }
     }
 
@@ -305,6 +390,8 @@ class FriendLink {
         }
         _hr = Rate.valid(mail.rate);
         _at = at;
+        _pace = Pace.fromCode(mail.pace);
+        _paceAt = at;
         isKnown = true;
         if (!isStale(now)) {
             route = Route.PHONE;

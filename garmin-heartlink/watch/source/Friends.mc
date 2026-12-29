@@ -10,6 +10,7 @@ class Friend {
     var serverRoot as ByteArray; // key for messages through the server
     var number as Number = 0;    // where the friend's watch transmits, 0 = not known yet
     var isPaused as Boolean = false; // this friend does not get my pulse
+    var color as Number = -1;    // place in Palette.FRIENDS. Only for my screen, sent to nobody.
 
     function initialize(friendId as String, friendName as String, radioRoot as ByteArray, serverRoom as String, serverKey as ByteArray) {
         id = friendId;
@@ -41,6 +42,7 @@ module Friends {
                     Keys.fromHex(item["serverRoot"] as String));
                 friend.number = item["number"] as Number;
                 friend.isPaused = item["paused"] as Boolean;
+                friend.color = readColor(item["color"]);
                 result.add(friend);
             }
         }
@@ -52,10 +54,42 @@ module Friends {
                 friend.name = known["name"] as String;
                 friend.number = known["number"] as Number;
                 friend.isPaused = known["paused"] as Boolean;
+                friend.color = readColor(known["color"]);
             }
             result.add(friend);
         }
+        if (giveColors(result)) {
+            save(result);
+        }
         return result;
+    }
+
+    function readColor(value as Object?) as Number {
+        return value instanceof Number && value >= 0 && value < MAX ? value : -1;
+    }
+
+    //! A random free color for everybody who has none of their own. Returns true if something changed.
+    function giveColors(friends as Array<Friend>) as Boolean {
+        var used = [] as Array<Number>;
+        var without = [] as Array<Friend>;
+        for (var i = 0; i < friends.size(); i++) {
+            if (friends[i].color >= 0 && used.indexOf(friends[i].color) < 0) {
+                used.add(friends[i].color);
+            } else {
+                without.add(friends[i]);
+            }
+        }
+        for (var i = 0; i < without.size(); i++) {
+            var free = [] as Array<Number>;
+            for (var color = 0; color < MAX; color++) {
+                if (used.indexOf(color) < 0) {
+                    free.add(color);
+                }
+            }
+            without[i].color = free[(Cryptography.randomBytes(1)[0] & 0xFF) % free.size()];
+            used.add(without[i].color);
+        }
+        return without.size() > 0;
     }
 
     function fromSecret(id as String, secret as ByteArray) as Friend {
@@ -71,7 +105,8 @@ module Friends {
                 "name" => friend.name,
                 "room" => friend.room,
                 "number" => friend.number,
-                "paused" => friend.isPaused
+                "paused" => friend.isPaused,
+                "color" => friend.color
             } as Dictionary<String, String or Number or Boolean>;
             if (friend.id.equals(CODE_ID)) {
                 Application.Storage.setValue(CODE_FRIEND, item as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
@@ -94,6 +129,7 @@ module Friends {
         var friend = fromSecret(Keys.toHex(Keys.derive(secret, 0x12).slice(0, 4)), secret);
         friend.number = number;
         friends.add(friend);
+        giveColors(friends);
         save(friends);
         view(friend.id);
     }
@@ -109,6 +145,7 @@ module Friends {
         }
         save(kept);
         Application.Storage.deleteValue(tapKey(id));
+        Application.Storage.deleteValue(Closed.stateKey(id));
     }
 
     //! Save the name, number and pause of one friend

@@ -47,8 +47,11 @@ class PixelItem extends WatchUi.CustomMenuItem {
     var isChosen as Boolean = false;
     //! In the friend list: where to find the friend's pulse, which is then shown live
     var source as Link? = null;
+    //! Heart colors: a small heart in front, with the icon on it
+    var heart as Array<Number>? = null;
     private var _icon as Array<String>?;
     private var _rate as Number? = null;
+    private var _age as Number? = null;
 
     function initialize(id as Object, text as String, icon as Array<String>?) {
         CustomMenuItem.initialize(id, {});
@@ -64,7 +67,14 @@ class PixelItem extends WatchUi.CustomMenuItem {
 
     //! Different from what is drawn
     function hasNewRate() as Boolean {
-        return source != null && getRate() != _rate;
+        return source != null && (getRate() != _rate || getAge() != _age);
+    }
+
+    //! Minutes, if the friend's app is closed and there is a pulse from then
+    private function getAge() as Number? {
+        var link = source;
+        var friend = link != null ? link.find(getId() as String) : null;
+        return friend != null ? friend.getClosedAge() : null;
     }
 
     function draw(dc as Dc) as Void {
@@ -80,7 +90,16 @@ class PixelItem extends WatchUi.CustomMenuItem {
         }
         var left = Screen.px(dc, 84);
         var icon = _icon;
-        if (icon != null) {
+        var colors = heart;
+        if (colors != null) {
+            var small = Screen.px(dc, 2);
+            HeartArt.draw(dc, left + 11 * small, cy, small, small, getAge() != null ? Palette.dim(colors) : colors, true);
+            if (icon != null) {
+                Pixel.icon(dc, left + 11 * small, cy, cell + 1, icon, Palette.BLACK);
+                Pixel.icon(dc, left + 11 * small, cy, small, icon, 0xFFFFFF);
+            }
+            left += 25 * small;
+        } else if (icon != null) {
             Pixel.icon(dc, left + 4 * cell, cy, cell, icon, focused ? Palette.LIGHT : Palette.MID);
             left += 12 * cell;
         }
@@ -90,19 +109,28 @@ class PixelItem extends WatchUi.CustomMenuItem {
             right -= 10 * cell;
         }
         var color = focused ? Palette.LIGHT : Palette.BRIGHT;
-        if (source != null) {
+        var second = value;
+        var links = source;
+        if (links != null) {
             var bpm = getRate();
             _rate = bpm;
+            var age = getAge();
+            _age = age;
+            var friend = links.find(getId() as String);
+            if (age != null && friend != null) {
+                bpm = friend.closed.rate;
+                second = Texts.minutesAgo(age); // instead of NOT SHARING: an old pulse never without its age
+            }
             var rate = Texts.rate(bpm);
             right -= Screen.px(dc, 12); // the rows above and below are shorter
-            Pixel.writeAt(dc, right - Pixel.widthOf(rate, cell), cy - 7 * cell / 2, cell, rate, bpm == null ? Palette.MID : 0xFFFFFF);
+            Pixel.writeAt(dc, right - Pixel.widthOf(rate, cell), cy - 7 * cell / 2, cell, rate, bpm == null ? Palette.MID : (age != null ? Palette.OLD : 0xFFFFFF));
             right -= Pixel.widthOf("000", cell) + 3 * cell;
         }
-        if (value.length() == 0) {
+        if (second.length() == 0) {
             writeLeft(dc, left, cy, right - left, label, color);
         } else {
             writeLeft(dc, left, cy - Screen.px(dc, 12), right - left, label, color);
-            writeLeft(dc, left, cy + Screen.px(dc, 13), right - left, value, Palette.MID);
+            writeLeft(dc, left, cy + Screen.px(dc, 13), right - left, second, Palette.MID);
         }
     }
 

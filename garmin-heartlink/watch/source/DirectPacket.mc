@@ -4,9 +4,10 @@ import Toybox.StringUtil;
 
 //! What fits into one direct packet: 24 bits, of which the first 2 are the kind
 module DirectMessage {
-    const STATUS = 0; // my rate (0 = none) and the id of the friend's last tap I got (0 = none)
+    const STATUS = 0; // urgent: my rate (0 = none) and the id of the friend's last tap I got (0 = none)
     const TAP = 1;    // the rate to play and the id of the tap
     const NAME = 2;   // two bytes of my name, their place and the number of parts
+    const LIVE = 3;   // usual: my rate and in a run my pace (0 = none), see Pace
 
     const MAX_TAP_ID = 255;
 
@@ -25,11 +26,15 @@ module DirectMessage {
         if (kind == NAME) {
             return ((message >> 19) & 7) <= ((message >> 16) & 7);
         }
-        var hasRate = Rate.valid(rateOf(message)) != null;
-        if (kind == STATUS) {
-            return (message & 0x3F) == 0 && (hasRate || rateOf(message) == 0);
+        if ((message & 0x3F) != 0) {
+            return false;
         }
-        return kind == TAP && (message & 0x3F) == 0 && hasRate && idOf(message) != 0;
+        var hasRate = Rate.valid(rateOf(message)) != null;
+        if (kind == TAP) {
+            return hasRate && idOf(message) != 0;
+        }
+        return (hasRate || rateOf(message) == 0)
+            && (kind == STATUS || idOf(message) == 0 || Pace.fromCode(idOf(message)) != null);
     }
 
     function kindOf(message as Number) as Number {
@@ -40,6 +45,7 @@ module DirectMessage {
         return (message >> 14) & 0xFF;
     }
 
+    //! Of a LIVE message this is the pace
     function idOf(message as Number) as Number {
         return (message >> 6) & 0xFF;
     }
@@ -52,6 +58,20 @@ module Rate {
             return value;
         }
         return null;
+    }
+}
+
+//! Pace is seconds for a kilometer in the app, and a multiple of 5 seconds on its way to a friend
+module Pace {
+    const STEP = 5;
+
+    //! Null if that is no pace of a runner: 1 to 20 minutes
+    function fromCode(code as Number) as Number? {
+        return code >= 12 && code <= 240 ? code * STEP : null;
+    }
+
+    function toCode(seconds as Number?) as Number {
+        return seconds == null ? 0 : seconds / STEP;
     }
 }
 
@@ -86,6 +106,7 @@ class NameReader {
 }
 
 //! Keys. Everything is SHA-256 over fixed length parts with a label byte per purpose.
+(:background)
 module Keys {
     const SALT_SIZE = 7;
 

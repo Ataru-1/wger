@@ -14,7 +14,7 @@ import math
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 
-STATUS, TAP, NAME = 0, 1, 2
+STATUS, TAP, NAME, LIVE = 0, 1, 2, 3
 
 
 def sha(*parts):
@@ -45,13 +45,14 @@ def envelope(root, sender_id, iv, mail):
 
     text = b''.join(
         [
-            b'\x02',
+            b'\x03',
             bytes.fromhex(mail['salt']),
             number(mail['counter'], 4),
             bytes.fromhex(mail['echoSalt']),
             number(mail['echoCounter'], 4),
             number(mail['rate'], 1),
-            number(mail['tapId'], 2),
+            number(mail['pace'], 1),
+            number(mail['tapId'], 1),
             number(mail['tapRate'], 1),
             number(mail['ackId'], 2),
             number(mail['number'], 2),
@@ -74,7 +75,7 @@ def pair(shows_key, nonce, enters_key, shared):
 
 
 def message(kind, high, low):
-    """Name: index and number of parts, two bytes. Else: rate and tap id."""
+    """Name: index and number of parts, two bytes. Else: rate and tap id or pace."""
     if kind == NAME:
         return kind << 22 | high[0] << 19 | high[1] - 1 << 16 | low
     return kind << 22 | high << 14 | low << 6

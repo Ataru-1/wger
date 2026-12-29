@@ -72,6 +72,8 @@ module Pixel {
     const ICON_DOWN = ["..###..", "..###..", "..###..", "#######", ".#####.", "..###..", "...#..."] as Array<String>;
     const ICON_CURSOR = ["#...", "##..", "###.", "####", "###.", "##..", "#..."] as Array<String>;
 
+    var _outline as Number = 0; // pixels that drawBits adds on every side
+
     //! False if the text needs a character that only Garmin's own font has
     function canWrite(text as String) as Boolean {
         var chars = text.toUpper().toCharArray();
@@ -108,7 +110,7 @@ module Pixel {
             if (on && start < 0) {
                 start = col;
             } else if (!on && start >= 0) {
-                dc.fillRectangle(left + start * cell, top, (col - start) * cell, cell);
+                dc.fillRectangle(left + start * cell - _outline, top - _outline, (col - start) * cell + 2 * _outline, cell + 2 * _outline);
                 start = -1;
             }
         }
@@ -145,15 +147,16 @@ module Pixel {
         dc.drawText(cx, cy, font, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    //! Large digits with a hard shadow, readable on the heart
-    function writeShadowed(dc as Dc, cx as Number, cy as Number, maxWidth as Number, cell as Number, text as String, color as Number, shadow as Number) as Void {
+    //! Large digits with a black outline, readable on a heart of any color
+    function writeOutlined(dc as Dc, cx as Number, cy as Number, maxWidth as Number, cell as Number, text as String, color as Number) as Void {
         while (cell > 2 && widthOf(text, cell) > maxWidth) {
             cell--;
         }
         var left = cx - widthOf(text, cell) / 2;
         var top = cy - GLYPH_ROWS * cell / 2;
-        var step = (cell + 1) / 2;
-        writeAt(dc, left + step, top + step, cell, text, shadow);
+        _outline = (cell + 1) / 3;
+        writeAt(dc, left, top, cell, text, Palette.BLACK);
+        _outline = 0;
         writeAt(dc, left, top, cell, text, color);
     }
 
